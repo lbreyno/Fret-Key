@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Circle,
   ListMusic,
+  Music,
   SlidersHorizontal,
   Square,
   Volume2,
@@ -9,20 +10,40 @@ import {
   ChevronLeft,
   ChevronRight,
   Timer,
+  Play,
 } from 'lucide-react';
 import { audioEngine } from './lib/audioEngine';
 import {
   BASS_PATTERNS,
+  buildChordMidis,
   getBassTuning,
   getGuitarTuning,
   GUITAR_CHORDS,
   midiToNoteName,
 } from './lib/music';
-import { loadSettings, loadTakes, makeTakeId, saveSettings, saveTakes } from './lib/storage';
+import {
+  createEmptyDrumPattern,
+  getPresetDrumPattern,
+  loadDrumPattern,
+  loadProgressions,
+  loadSettings,
+  loadTakes,
+  makeProgId,
+  makeTakeId,
+  saveDrumPattern,
+  saveProgressions,
+  saveSettings,
+  saveTakes,
+  validateTakesArray,
+} from './lib/storage';
 import {
   AppSettings,
   BassTone,
+  ChordProgression,
   DEFAULT_SETTINGS,
+  DrumKit,
+  DrumPadId,
+  DrumPattern,
   GuitarTone,
   InstrumentId,
   PianoTone,
@@ -32,8 +53,10 @@ import {
 import { WaveformDisplay } from './components/WaveformDisplay';
 import { PianoKeyboard } from './components/PianoKeyboard';
 import { Fretboard } from './components/Fretboard';
+import { DrumKitView } from './components/DrumKitView';
 import { TakesDrawer } from './components/TakesDrawer';
 import { SoundSheet } from './components/SoundSheet';
+import { TunerAndChordsSheet } from './components/TunerAndChordsSheet';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
 export default function App() {
@@ -48,6 +71,18 @@ export default function App() {
   });
   var takes = _takes[0];
   var setTakes = _takes[1];
+
+  var _drumPattern = useState<DrumPattern>(function () {
+    return loadDrumPattern();
+  });
+  var drumPattern = _drumPattern[0];
+  var setDrumPattern = _drumPattern[1];
+
+  var _progressions = useState<ChordProgression[]>(function () {
+    return loadProgressions();
+  });
+  var progressions = _progressions[0];
+  var setProgressions = _progressions[1];
 
   var _activeMidis = useState<number[]>([]);
   var activeMidis = _activeMidis[0];
@@ -64,6 +99,34 @@ export default function App() {
   var _showSound = useState(false);
   var showSound = _showSound[0];
   var setShowSound = _showSound[1];
+
+  var _showTools = useState(false);
+  var showTools = _showTools[0];
+  var setShowTools = _showTools[1];
+
+  var _toolsTab = useState<'chords' | 'tuner'>('chords');
+  var toolsTab = _toolsTab[0];
+  var setToolsTab = _toolsTab[1];
+
+  var _activeTunerMidi = useState<number | null>(null);
+  var activeTunerMidi = _activeTunerMidi[0];
+  var setActiveTunerMidi = _activeTunerMidi[1];
+
+  var _isDrumLoopPlaying = useState(false);
+  var isDrumLoopPlaying = _isDrumLoopPlaying[0];
+  var setIsDrumLoopPlaying = _isDrumLoopPlaying[1];
+
+  var _drumStep = useState(0);
+  var drumStep = _drumStep[0];
+  var setDrumStep = _drumStep[1];
+
+  var _playingProgId = useState<string | null>(null);
+  var playingProgId = _playingProgId[0];
+  var setPlayingProgId = _playingProgId[1];
+
+  var _playingProgStep = useState(0);
+  var playingProgStep = _playingProgStep[0];
+  var setPlayingProgStep = _playingProgStep[1];
 
   var _isRecording = useState(false);
   var isRecording = _isRecording[0];
@@ -110,6 +173,9 @@ export default function App() {
   var settingsRef = useRef(settings);
   settingsRef.current = settings;
 
+  var drumPatternRef = useRef(drumPattern);
+  drumPatternRef.current = drumPattern;
+
   var isRecordingRef = useRef(isRecording);
   isRecordingRef.current = isRecording;
 
@@ -120,6 +186,9 @@ export default function App() {
   var recEventsRef = useRef<RecordedEvent[]>([]);
   var recOpenNotesRef = useRef<{ [midi: number]: number }>({});
   var playbackTimersRef = useRef<number[]>([]);
+  var progTimerRef = useRef<number | null>(null);
+  var progStepRef = useRef(0);
+  var drumStepRef = useRef(0);
   var noteOffVisualTimersRef = useRef<{ [midi: number]: number }>({});
   var noticeTimerRef = useRef<number | null>(null);
   var metroBeatRef = useRef(0);
@@ -132,10 +201,10 @@ export default function App() {
     noticeTimerRef.current = window.setTimeout(function () {
       setNotice(null);
       noticeTimerRef.current = null;
-    }, 2400);
+    }, 2600);
   };
 
-  // Sync audio engine params & persist settings to localStorage
+  // Persist settings, takes, drum pattern, and progressions to localStorage
   useEffect(
     function () {
       audioEngine.setVolume(settings.volume, settings.muted);
@@ -146,12 +215,25 @@ export default function App() {
     [settings]
   );
 
-  // Persist recordings to localStorage whenever they change
   useEffect(
     function () {
       saveTakes(takes);
     },
     [takes]
+  );
+
+  useEffect(
+    function () {
+      saveDrumPattern(drumPattern);
+    },
+    [drumPattern]
+  );
+
+  useEffect(
+    function () {
+      saveProgressions(progressions);
+    },
+    [progressions]
   );
 
   // Fix iOS 12.5.8 Safari viewport height (avoids 100vh bottom toolbar clipping)
@@ -168,7 +250,7 @@ export default function App() {
     };
   }, []);
 
-  // Track online/offline state and service worker registration readiness
+  // Track online/offline state and service worker readiness
   useEffect(function () {
     var onOnline = function () {
       setIsOnline(true);
@@ -195,7 +277,7 @@ export default function App() {
     };
   }, []);
 
-  // Unlock iOS Web Audio on first user interaction anywhere on the page
+  // Unlock iOS Web Audio on first user interaction
   useEffect(function () {
     var unlockOnce = function () {
       audioEngine.unlock();
@@ -250,6 +332,41 @@ export default function App() {
     [metronomeOn, settings.metronomeBpm]
   );
 
+  // 16-Step Drum Sequencer Clock (keeps playing while you jam on Piano, Guitar, or Bass!)
+  useEffect(
+    function () {
+      if (!isDrumLoopPlaying) {
+        drumStepRef.current = 0;
+        setDrumStep(0);
+        return;
+      }
+      audioEngine.unlock();
+      var stepMs = Math.round((60000 / Math.max(40, Math.min(200, settings.metronomeBpm))) / 4);
+      var tracks: DrumPadId[] = ['kick', 'snare', 'hihat', 'openhat'];
+
+      var playCurrentStep = function () {
+        var step = drumStepRef.current % 16;
+        var pat = drumPatternRef.current;
+        var kit = settingsRef.current.drumKit;
+        for (var i = 0; i < tracks.length; i++) {
+          var tr = tracks[i];
+          if (pat.steps[tr] && pat.steps[tr][step]) {
+            audioEngine.playDrum(tr, kit, tr === 'hihat' ? 0.72 : 0.9);
+          }
+        }
+        setDrumStep(step);
+        drumStepRef.current = (step + 1) % 16;
+      };
+
+      playCurrentStep();
+      var id = window.setInterval(playCurrentStep, stepMs);
+      return function () {
+        window.clearInterval(id);
+      };
+    },
+    [isDrumLoopPlaying, settings.metronomeBpm]
+  );
+
   var updateSettings = function (patch: Partial<AppSettings>) {
     setSettings(function (prev) {
       var next: AppSettings = {
@@ -268,6 +385,7 @@ export default function App() {
         bassTone: patch.bassTone !== undefined ? patch.bassTone : prev.bassTone,
         bassTuningId: patch.bassTuningId !== undefined ? patch.bassTuningId : prev.bassTuningId,
         bassFrets: patch.bassFrets !== undefined ? patch.bassFrets : prev.bassFrets,
+        drumKit: patch.drumKit !== undefined ? patch.drumKit : prev.drumKit,
         showLabels: patch.showLabels !== undefined ? patch.showLabels : prev.showLabels,
         scaleRoot: patch.scaleRoot !== undefined ? patch.scaleRoot : prev.scaleRoot,
         scaleId: patch.scaleId !== undefined ? patch.scaleId : prev.scaleId,
@@ -316,7 +434,8 @@ export default function App() {
     instrument: InstrumentId,
     velocity: number,
     stringIndex?: number,
-    fret?: number
+    fret?: number,
+    drumPad?: DrumPadId
   ) {
     if (!isRecordingRef.current) return;
     var elapsed = Math.max(0, Date.now() - recStartTimeRef.current);
@@ -325,12 +444,15 @@ export default function App() {
       midi: midi,
       instrument: instrument,
       timeMs: elapsed,
-      durationMs: instrument === 'piano' ? 450 : 650,
+      durationMs: instrument === 'piano' ? 450 : instrument === 'drums' ? 240 : 650,
       velocity: velocity,
       stringIndex: stringIndex,
       fret: fret,
+      drumPad: drumPad,
     });
-    recOpenNotesRef.current[midi] = idx;
+    if (instrument !== 'drums') {
+      recOpenNotesRef.current[midi] = idx;
+    }
   };
 
   var recordNoteEnd = function (midi: number) {
@@ -374,6 +496,22 @@ export default function App() {
     recordNoteStart(midi, 'bass', velocity, stringIndex, fret);
   }, []);
 
+  var handleDrumHit = useCallback(function (pad: DrumPadId, velocity: number) {
+    var st = settingsRef.current;
+    audioEngine.playDrum(pad, st.drumKit, velocity);
+    var mapMidi: { [p: string]: number } = {
+      kick: 36,
+      snare: 38,
+      hihat: 42,
+      openhat: 46,
+      lowtom: 45,
+      hightom: 50,
+      clap: 39,
+      crash: 49,
+    };
+    recordNoteStart(mapMidi[pad] || 36, 'drums', velocity, undefined, undefined, pad);
+  }, []);
+
   var stopPlayback = useCallback(function () {
     for (var i = 0; i < playbackTimersRef.current.length; i++) {
       window.clearTimeout(playbackTimersRef.current[i]);
@@ -383,21 +521,113 @@ export default function App() {
     setExternalMidis([]);
   }, []);
 
+  var stopProgression = useCallback(function () {
+    if (progTimerRef.current !== null) {
+      window.clearInterval(progTimerRef.current);
+      progTimerRef.current = null;
+    }
+    setPlayingProgId(null);
+    setPlayingProgStep(0);
+    setExternalMidis([]);
+  }, []);
+
   useEffect(function () {
     return function () {
       stopPlayback();
+      stopProgression();
+      audioEngine.stopReferenceTone();
       if (noticeTimerRef.current !== null) {
         window.clearTimeout(noticeTimerRef.current);
       }
     };
-  }, [stopPlayback]);
+  }, [stopPlayback, stopProgression]);
+
+  var playChordVoicing = function (rootPc: number, quality: string, durationMs: number) {
+    var st = settingsRef.current;
+    var baseOct = st.instrument === 'bass' ? 2 : 3;
+    var midis = buildChordMidis(rootPc, quality, baseOct);
+
+    if (st.instrument === 'bass') {
+      // Root + 5th pulse for bass
+      var bassNotes = [midis[0], midis[0] + 7];
+      audioEngine.playBassNote(bassNotes[0], st.bassTone, 0.85);
+      addActiveMidiVisual(bassNotes[0], Math.round(durationMs * 0.7));
+      window.setTimeout(function () {
+        audioEngine.playBassNote(bassNotes[1], st.bassTone, 0.65);
+      }, Math.round(durationMs * 0.5));
+      return;
+    }
+
+    if (st.instrument === 'guitar') {
+      for (var g = 0; g < midis.length; g++) {
+        (function (m: number, idx: number) {
+          window.setTimeout(function () {
+            audioEngine.playGuitarNote(m, st.guitarTone, 0.72);
+            addActiveMidiVisual(m, Math.max(250, durationMs - 140));
+          }, idx * 24);
+        })(midis[g], g);
+      }
+      return;
+    }
+
+    // Default to Piano voicing (also used when Drums tab is active)
+    for (var p = 0; p < midis.length; p++) {
+      (function (m: number) {
+        audioEngine.playPianoNote(m, st.pianoTone, 0.64, false);
+        addActiveMidiVisual(m, Math.max(250, durationMs - 160));
+        window.setTimeout(function () {
+          audioEngine.releasePianoNote(m, false);
+        }, Math.max(200, durationMs - 160));
+      })(midis[p]);
+    }
+  };
+
+  var playProgression = function (prog: ChordProgression) {
+    stopProgression();
+    stopPlayback();
+    audioEngine.stopReferenceTone();
+    setActiveTunerMidi(null);
+    audioEngine.unlock();
+    if (!prog.chords || prog.chords.length === 0) return;
+
+    setPlayingProgId(prog.id);
+    progStepRef.current = 0;
+    var beatMs = 60000 / Math.max(40, Math.min(200, settingsRef.current.metronomeBpm));
+    var chordMs = Math.round(beatMs * 4);
+
+    var triggerStep = function () {
+      var idx = progStepRef.current % prog.chords.length;
+      var ch = prog.chords[idx];
+      setPlayingProgStep(idx);
+      playChordVoicing(ch.rootPc, ch.quality, chordMs);
+      progStepRef.current = (idx + 1) % prog.chords.length;
+    };
+
+    triggerStep();
+    progTimerRef.current = window.setInterval(triggerStep, chordMs);
+  };
+
+  var toggleTunerTone = function (midi: number) {
+    if (activeTunerMidi === midi) {
+      audioEngine.stopReferenceTone();
+      setActiveTunerMidi(null);
+    } else {
+      stopProgression();
+      stopPlayback();
+      audioEngine.startReferenceTone(midi);
+      setActiveTunerMidi(midi);
+      setLastMidi(midi);
+    }
+  };
 
   var playTake = function (take: SavedTake) {
     stopPlayback();
+    stopProgression();
+    audioEngine.stopReferenceTone();
+    setActiveTunerMidi(null);
     audioEngine.unlock();
     if (!take.events || take.events.length === 0) return;
 
-    // Switch instrument view if needed so user sees notes light up!
     if (settingsRef.current.instrument !== take.instrument) {
       updateSettings({ instrument: take.instrument });
     }
@@ -414,8 +644,11 @@ export default function App() {
               audioEngine.playPianoNote(ev.midi, st.pianoTone, ev.velocity, false);
             } else if (ev.instrument === 'guitar') {
               audioEngine.playGuitarNote(ev.midi, st.guitarTone, ev.velocity);
-            } else {
+            } else if (ev.instrument === 'bass') {
               audioEngine.playBassNote(ev.midi, st.bassTone, ev.velocity);
+            } else if (ev.instrument === 'drums') {
+              audioEngine.playDrum(ev.drumPad || 'kick', st.drumKit, ev.velocity);
+              return;
             }
             addActiveMidiVisual(ev.midi, Math.max(250, ev.durationMs));
             setExternalMidis(function (prev) {
@@ -477,7 +710,9 @@ export default function App() {
           ? 'Piano'
           : settings.instrument === 'guitar'
           ? 'Guitar'
-          : 'Bass';
+          : settings.instrument === 'bass'
+          ? 'Bass'
+          : 'Drums';
       var take: SavedTake = {
         id: makeTakeId(),
         name: labelInst + ' Take ' + String(takes.length + 1),
@@ -494,6 +729,75 @@ export default function App() {
     }
   };
 
+  var handleExportTakes = function () {
+    try {
+      var payload = JSON.stringify(
+        {
+          app: 'Fret & Key',
+          exportedAt: new Date().toISOString(),
+          takes: takes,
+        },
+        null,
+        2
+      );
+      var blob = new Blob([payload], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'fret-and-key-takes.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 1000);
+      showNotice('Exported ' + String(takes.length) + ' takes');
+    } catch (err) {
+      showNotice('Export unavailable on this browser');
+    }
+  };
+
+  var handleImportTakesJson = function (rawJson: string) {
+    try {
+      var parsed: unknown = JSON.parse(rawJson);
+      var candidate: unknown = parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        var obj = parsed as { takes?: unknown };
+        if (Array.isArray(obj.takes)) candidate = obj.takes;
+      }
+      var valid = validateTakesArray(candidate);
+      if (valid.length === 0) {
+        showNotice('No valid takes found in file');
+        return;
+      }
+      setTakes(function (prev) {
+        var seen: { [id: string]: boolean } = {};
+        for (var i = 0; i < prev.length; i++) seen[prev[i].id] = true;
+        var additions: SavedTake[] = [];
+        for (var j = 0; j < valid.length; j++) {
+          var t = valid[j];
+          if (seen[t.id]) {
+            additions.push({
+              id: makeTakeId(),
+              name: t.name,
+              instrument: t.instrument,
+              durationMs: t.durationMs,
+              createdAt: t.createdAt,
+              bpm: t.bpm,
+              events: t.events,
+            });
+          } else {
+            additions.push(t);
+          }
+        }
+        return additions.concat(prev).slice(0, 40);
+      });
+      showNotice('Imported ' + String(valid.length) + ' takes');
+    } catch (err) {
+      showNotice('Invalid JSON backup file');
+    }
+  };
+
   var handleInstrumentSwitch = function (inst: InstrumentId) {
     if (inst === settings.instrument) return;
     audioEngine.releaseAllPiano();
@@ -503,6 +807,10 @@ export default function App() {
 
   var handleResetDefaults = function () {
     audioEngine.releaseAllPiano();
+    stopProgression();
+    setIsDrumLoopPlaying(false);
+    audioEngine.stopReferenceTone();
+    setActiveTunerMidi(null);
     setSettings({
       instrument: DEFAULT_SETTINGS.instrument,
       volume: DEFAULT_SETTINGS.volume,
@@ -519,6 +827,7 @@ export default function App() {
       bassTone: DEFAULT_SETTINGS.bassTone,
       bassTuningId: DEFAULT_SETTINGS.bassTuningId,
       bassFrets: DEFAULT_SETTINGS.bassFrets,
+      drumKit: DEFAULT_SETTINGS.drumKit,
       showLabels: DEFAULT_SETTINGS.showLabels,
       scaleRoot: DEFAULT_SETTINGS.scaleRoot,
       scaleId: DEFAULT_SETTINGS.scaleId,
@@ -544,6 +853,11 @@ export default function App() {
     { id: 'finger', label: 'Finger' },
     { id: 'pick', label: 'Pick' },
     { id: 'flat', label: 'Flat' },
+  ];
+  var drumKitOptions: { id: DrumKit; label: string }[] = [
+    { id: 'acoustic', label: 'Studio' },
+    { id: 'electronic', label: '808' },
+    { id: 'tight', label: 'Tight' },
   ];
 
   var octaveLowLabel = midiToNoteName((settings.pianoOctave + 1) * 12);
@@ -591,10 +905,35 @@ export default function App() {
           >
             Bass
           </button>
+          <button
+            type="button"
+            className={'fk-inst-btn' + (settings.instrument === 'drums' ? ' is-active' : '')}
+            onClick={function () {
+              handleInstrumentSwitch('drums');
+            }}
+          >
+            Drums
+          </button>
         </nav>
 
         <div className="fk-header-actions">
           <PWAInstallButton />
+          <button
+            type="button"
+            className={
+              'fk-header-action-btn' +
+              (playingProgId || activeTunerMidi !== null ? ' is-active' : '')
+            }
+            onClick={function () {
+              setToolsTab('chords');
+              setShowTools(true);
+            }}
+            aria-label="Open chords and tuner"
+            title="Chords & Tuner"
+          >
+            <Music size={15} />
+            <span className="fk-btn-label">Chords</span>
+          </button>
           <button
             type="button"
             className={'fk-header-action-btn' + (playingTakeId ? ' is-active' : '')}
@@ -721,7 +1060,7 @@ export default function App() {
                   {guitarTuning.name}
                 </button>
               </>
-            ) : (
+            ) : settings.instrument === 'bass' ? (
               <>
                 <div className="fk-seg-group">
                   {bassToneOptions.map(function (opt) {
@@ -750,10 +1089,53 @@ export default function App() {
                   {bassTuning.name}
                 </button>
               </>
+            ) : (
+              <div className="fk-seg-group">
+                {drumKitOptions.map(function (opt) {
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={'fk-seg-btn' + (settings.drumKit === opt.id ? ' is-active' : '')}
+                      onClick={function () {
+                        updateSettings({ drumKit: opt.id });
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             )}
+
+            {/* Quick persistent drum loop toggle when jamming on another instrument */}
+            {settings.instrument !== 'drums' && isDrumLoopPlaying ? (
+              <button
+                type="button"
+                className="fk-util-btn is-active"
+                onClick={function () {
+                  setIsDrumLoopPlaying(false);
+                }}
+              >
+                <Square size={11} />
+                <span className="fk-btn-label-always">Stop Drums</span>
+              </button>
+            ) : null}
+
+            {/* Quick stop chord loop button when running */}
+            {playingProgId ? (
+              <button
+                type="button"
+                className="fk-util-btn is-active"
+                onClick={stopProgression}
+              >
+                <Play size={11} />
+                <span className="fk-btn-label-always">Stop Chords</span>
+              </button>
+            ) : null}
           </div>
 
-          {/* Volume + Record + Metronome Group */}
+          {/* Volume + Metronome + Record Group */}
           <div className="fk-console-group fk-console-right">
             <div className="fk-volume-wrap">
               <button
@@ -847,7 +1229,7 @@ export default function App() {
               externalActiveMidis={externalMidis}
               onPluck={handleGuitarPluck}
             />
-          ) : (
+          ) : settings.instrument === 'bass' ? (
             <Fretboard
               mode="bass"
               tuning={bassTuning}
@@ -859,6 +1241,41 @@ export default function App() {
               externalActiveMidis={externalMidis}
               onPluck={handleBassPluck}
             />
+          ) : (
+            <DrumKitView
+              kit={settings.drumKit}
+              pattern={drumPattern}
+              isLoopPlaying={isDrumLoopPlaying}
+              currentStep={drumStep}
+              bpm={settings.metronomeBpm}
+              onHitPad={handleDrumHit}
+              onToggleStep={function (pad, idx) {
+                setDrumPattern(function (prev) {
+                  var nextSteps: { [p: string]: boolean[] } = {};
+                  var ks = Object.keys(prev.steps);
+                  for (var i = 0; i < ks.length; i++) {
+                    nextSteps[ks[i]] = prev.steps[ks[i]].slice();
+                  }
+                  if (!nextSteps[pad]) {
+                    nextSteps[pad] = createEmptyDrumPattern().steps.kick;
+                  }
+                  nextSteps[pad][idx] = !nextSteps[pad][idx];
+                  return { steps: nextSteps };
+                });
+              }}
+              onToggleLoop={function () {
+                setIsDrumLoopPlaying(function (v) {
+                  return !v;
+                });
+              }}
+              onLoadPreset={function (presetId) {
+                if (presetId === 'clear') {
+                  setDrumPattern(createEmptyDrumPattern());
+                } else {
+                  setDrumPattern(getPresetDrumPattern(presetId));
+                }
+              }}
+            />
           )}
         </section>
 
@@ -867,6 +1284,8 @@ export default function App() {
           <span>
             {settings.instrument === 'piano'
               ? 'Touch keys or slide to play · Computer keys A–L also play'
+              : settings.instrument === 'drums'
+              ? 'Tap pads (or keys Q–R / A–F) · Start the loop and switch instruments to jam'
               : 'Tap frets or open strings · Drag the right bar to strum'}
           </span>
           {!isOnline ? <span className="fk-offline-note">Offline mode</span> : null}
@@ -918,6 +1337,42 @@ export default function App() {
             });
           });
         }}
+        onExportTakes={handleExportTakes}
+        onImportTakesJson={handleImportTakesJson}
+      />
+
+      <TunerAndChordsSheet
+        key={showTools ? toolsTab : 'closed'}
+        open={showTools}
+        initialTab={toolsTab}
+        guitarTuning={guitarTuning}
+        bassTuning={bassTuning}
+        activeTunerMidi={activeTunerMidi}
+        progressions={progressions}
+        playingProgId={playingProgId}
+        playingProgStep={playingProgStep}
+        bpm={settings.metronomeBpm}
+        onClose={function () {
+          setShowTools(false);
+        }}
+        onToggleTunerTone={toggleTunerTone}
+        onPlayProgression={playProgression}
+        onStopProgression={stopProgression}
+        onSaveProgression={function (prog) {
+          setProgressions(function (prev) {
+            return [prog].concat(prev).slice(0, 20);
+          });
+          showNotice('Saved ' + prog.name);
+        }}
+        onDeleteProgression={function (id) {
+          if (playingProgId === id) stopProgression();
+          setProgressions(function (prev) {
+            return prev.filter(function (p) {
+              return p.id !== id;
+            });
+          });
+        }}
+        onMakeProgId={makeProgId}
       />
 
       <SoundSheet

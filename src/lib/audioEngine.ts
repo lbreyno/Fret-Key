@@ -1,4 +1,4 @@
-import { BassTone, GuitarTone, PianoTone } from '../types';
+import { BassTone, DrumKit, DrumPadId, GuitarTone, PianoTone } from '../types';
 import { midiToFrequency } from './music';
 
 interface ActiveVoice {
@@ -21,6 +21,9 @@ class OfflineAudioEngine {
   private ksCacheOrder: string[] = [];
   private activePianoVoices: { [midi: number]: ActiveVoice } = {};
   private activePluckedVoices: ActiveVoice[] = [];
+  private refOsc1: OscillatorNode | null = null;
+  private refOsc2: OscillatorNode | null = null;
+  private refGain: GainNode | null = null;
   private unlocked = false;
   private volume = 0.78;
   private muted = false;
@@ -565,6 +568,210 @@ class OfflineAudioEngine {
     if (this.activePluckedVoices.length > 14) {
       var oldest = this.activePluckedVoices.shift();
       if (oldest) oldest.stop(true);
+    }
+  }
+
+  // ---- SYNTHESIZED DRUM KIT (8 voices × 3 kits) ----
+  public playDrum(pad: DrumPadId, kit: DrumKit, velocity?: number): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.dryGain) return;
+    this.unlock();
+
+    var vel = typeof velocity === 'number' ? Math.max(0.2, Math.min(1, velocity)) : 0.9;
+    var now = ctx.currentTime;
+
+    if (pad === 'kick') {
+      var osc = ctx.createOscillator();
+      var g = ctx.createGain();
+      osc.type = 'sine';
+      var startF = kit === 'electronic' ? 165 : kit === 'tight' ? 145 : 132;
+      var endF = kit === 'electronic' ? 38 : kit === 'tight' ? 52 : 44;
+      var dec = kit === 'electronic' ? 0.36 : kit === 'tight' ? 0.2 : 0.28;
+      osc.frequency.setValueAtTime(startF, now);
+      osc.frequency.exponentialRampToValueAtTime(endF, now + 0.085);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.95 * vel, now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dec);
+      osc.connect(g);
+      g.connect(this.dryGain);
+      osc.start(now);
+      osc.stop(now + dec + 0.02);
+      return;
+    }
+
+    if (pad === 'snare') {
+      // Body tone
+      var sOsc = ctx.createOscillator();
+      var sBodyG = ctx.createGain();
+      sOsc.type = 'triangle';
+      sOsc.frequency.setValueAtTime(kit === 'electronic' ? 210 : kit === 'tight' ? 235 : 190, now);
+      sOsc.frequency.exponentialRampToValueAtTime(95, now + 0.07);
+      sBodyG.gain.setValueAtTime(0.46 * vel, now);
+      sBodyG.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      sOsc.connect(sBodyG);
+      this.routeToOutput(sBodyG);
+      sOsc.start(now);
+      sOsc.stop(now + 0.13);
+
+      // Noise snap
+      if (this.noiseBuffer) {
+        var nSrc = ctx.createBufferSource();
+        nSrc.buffer = this.noiseBuffer;
+        var bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = kit === 'tight' ? 2600 : kit === 'electronic' ? 1900 : 2100;
+        bp.Q.value = 0.85;
+        var nG = ctx.createGain();
+        var sDec = kit === 'tight' ? 0.11 : kit === 'electronic' ? 0.22 : 0.17;
+        nG.gain.setValueAtTime(0.62 * vel, now);
+        nG.gain.exponentialRampToValueAtTime(0.001, now + sDec);
+        nSrc.connect(bp);
+        bp.connect(nG);
+        this.routeToOutput(nG);
+        nSrc.start(now);
+        nSrc.stop(now + sDec + 0.02);
+      }
+      return;
+    }
+
+    if (pad === 'hihat' || pad === 'openhat') {
+      if (!this.noiseBuffer) return;
+      var hSrc = ctx.createBufferSource();
+      hSrc.buffer = this.noiseBuffer;
+      var hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = kit === 'electronic' ? 8400 : 7200;
+      var hG = ctx.createGain();
+      var hDec = pad === 'openhat' ? (kit === 'tight' ? 0.26 : 0.38) : kit === 'tight' ? 0.045 : 0.065;
+      hG.gain.setValueAtTime((pad === 'openhat' ? 0.36 : 0.32) * vel, now);
+      hG.gain.exponentialRampToValueAtTime(0.001, now + hDec);
+      hSrc.connect(hp);
+      hp.connect(hG);
+      this.routeToOutput(hG);
+      hSrc.start(now);
+      hSrc.stop(now + hDec + 0.02);
+      return;
+    }
+
+    if (pad === 'lowtom' || pad === 'hightom') {
+      var tOsc = ctx.createOscillator();
+      var tG = ctx.createGain();
+      tOsc.type = 'sine';
+      var tStart = pad === 'lowtom' ? (kit === 'electronic' ? 132 : 118) : kit === 'electronic' ? 210 : 185;
+      var tEnd = pad === 'lowtom' ? 62 : 98;
+      var tDec = kit === 'tight' ? 0.2 : 0.32;
+      tOsc.frequency.setValueAtTime(tStart, now);
+      tOsc.frequency.exponentialRampToValueAtTime(tEnd, now + 0.14);
+      tG.gain.setValueAtTime(0.68 * vel, now);
+      tG.gain.exponentialRampToValueAtTime(0.001, now + tDec);
+      tOsc.connect(tG);
+      this.routeToOutput(tG);
+      tOsc.start(now);
+      tOsc.stop(now + tDec + 0.02);
+      return;
+    }
+
+    if (pad === 'clap') {
+      if (!this.noiseBuffer) return;
+      var offsets = [0, 0.011, 0.022];
+      for (var ci = 0; ci < offsets.length; ci++) {
+        var cSrc = ctx.createBufferSource();
+        cSrc.buffer = this.noiseBuffer;
+        var cFilter = ctx.createBiquadFilter();
+        cFilter.type = 'bandpass';
+        cFilter.frequency.value = kit === 'electronic' ? 1550 : 1320;
+        cFilter.Q.value = 1.4;
+        var cG = ctx.createGain();
+        var t0 = now + offsets[ci];
+        var isLast = ci === offsets.length - 1;
+        cG.gain.setValueAtTime((isLast ? 0.48 : 0.28) * vel, t0);
+        cG.gain.exponentialRampToValueAtTime(0.001, t0 + (isLast ? 0.18 : 0.025));
+        cSrc.connect(cFilter);
+        cFilter.connect(cG);
+        this.routeToOutput(cG);
+        cSrc.start(t0);
+        cSrc.stop(t0 + (isLast ? 0.2 : 0.035));
+      }
+      return;
+    }
+
+    if (pad === 'crash') {
+      if (!this.noiseBuffer) return;
+      // Repeat short noise buffer through highpass + resonant mid peak for cymbal wash
+      var crSrc = ctx.createBufferSource();
+      crSrc.buffer = this.noiseBuffer;
+      crSrc.loop = true;
+      var crHp = ctx.createBiquadFilter();
+      crHp.type = 'highpass';
+      crHp.frequency.value = 4600;
+      var crG = ctx.createGain();
+      var crDec = kit === 'tight' ? 0.65 : 1.05;
+      crG.gain.setValueAtTime(0.3 * vel, now);
+      crG.gain.exponentialRampToValueAtTime(0.0008, now + crDec);
+      crSrc.connect(crHp);
+      crHp.connect(crG);
+      this.routeToOutput(crG);
+      crSrc.start(now);
+      crSrc.stop(now + crDec + 0.05);
+    }
+  }
+
+  // ---- REFERENCE PITCH TUNER TONE ----
+  public startReferenceTone(midi: number): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.dryGain) return;
+    this.unlock();
+    this.stopReferenceTone();
+
+    var freq = midiToFrequency(midi);
+    var now = ctx.currentTime;
+    var osc1 = ctx.createOscillator();
+    var osc2 = ctx.createOscillator();
+    var g1 = ctx.createGain();
+    var g2 = ctx.createGain();
+    var out = ctx.createGain();
+
+    osc1.type = 'sine';
+    osc2.type = 'triangle';
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.frequency.setValueAtTime(freq * 2, now);
+    g1.gain.value = 0.72;
+    g2.gain.value = 0.09;
+
+    out.gain.setValueAtTime(0.0001, now);
+    out.gain.linearRampToValueAtTime(0.34, now + 0.04);
+
+    osc1.connect(g1);
+    osc2.connect(g2);
+    g1.connect(out);
+    g2.connect(out);
+    out.connect(this.dryGain);
+
+    osc1.start(now);
+    osc2.start(now);
+
+    this.refOsc1 = osc1;
+    this.refOsc2 = osc2;
+    this.refGain = out;
+  }
+
+  public stopReferenceTone(): void {
+    if (!this.ctx || !this.refGain) return;
+    var now = this.ctx.currentTime;
+    var o1 = this.refOsc1;
+    var o2 = this.refOsc2;
+    var g = this.refGain;
+    this.refOsc1 = null;
+    this.refOsc2 = null;
+    this.refGain = null;
+    try {
+      g.gain.cancelScheduledValues(now);
+      g.gain.setValueAtTime(Math.max(0.0001, g.gain.value || 0.2), now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+      if (o1) o1.stop(now + 0.07);
+      if (o2) o2.stop(now + 0.07);
+    } catch (err) {
+      // Ignore
     }
   }
 

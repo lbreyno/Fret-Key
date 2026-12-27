@@ -1865,7 +1865,525 @@ input:focus-visible {
   color: #111316;
 }
 
-@media (max-width: 420px) {
+/* ---- DRUM KIT & 16-STEP LOOPER ---- */
+.fk-drum-module {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-flex: 1 1 auto;
+  flex: 1 1 auto;
+  min-height: 240px;
+  overflow: hidden;
+}
+
+.fk-drum-pads {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  -webkit-flex: 1 1 auto;
+  flex: 1 1 auto;
+  min-height: 150px;
+  margin: -4px;
+  touch-action: none;
+}
+
+.fk-drum-pad {
+  position: relative;
+  width: calc(25% - 8px);
+  height: calc(50% - 8px);
+  margin: 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background-color: #1c2026;
+  background-image: -webkit-linear-gradient(top, #232830 0%, #171a1f 100%);
+  background-image: linear-gradient(to bottom, #232830 0%, #171a1f 100%);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  overflow: hidden;
+  -webkit-transition: -webkit-transform 55ms ease, border-color 80ms ease;
+  transition: transform 55ms ease, border-color 80ms ease;
+}
+
+.fk-drum-pad.is-accent-pad {
+  border-color: rgba(240, 165, 51, 0.35);
+}
+
+.fk-drum-pad.is-hit {
+  border-color: #f0a533;
+  background-color: #2c2519;
+  background-image: -webkit-linear-gradient(top, #f0a533 0%, #c87f14 100%);
+  background-image: linear-gradient(to bottom, #f0a533 0%, #c87f14 100%);
+  -webkit-transform: scale(0.97);
+  transform: scale(0.97);
+}
+
+.fk-drum-pad.is-hit .fk-pad-label,
+.fk-drum-pad.is-hit .fk-pad-key {
+  color: #111316;
+}
+
+.fk-pad-flash {
+  position: absolute;
+  top: 6px;
+  left: 16%;
+  right: 16%;
+  height: 4px;
+  border-radius: 2px;
+  background-color: #ffffff;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.fk-pad-icon-wrap {
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  color: #d6dbe3;
+  margin-bottom: 6px;
+  pointer-events: none;
+  -webkit-transition: color 70ms ease, -webkit-transform 70ms ease;
+  transition: color 70ms ease, transform 70ms ease;
+}
+
+.fk-drum-pad.is-accent-pad .fk-pad-icon-wrap {
+  color: #f0a533;
+}
+
+.fk-drum-pad.is-hit .fk-pad-icon-wrap {
+  color: #111316;
+  -webkit-transform: scale(1.08);
+  transform: scale(1.08);
+}
+
+.fk-drum-svg {
+  display: block;
+  pointer-events: none;
+}
+
+.fk-pad-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #eef0f3;
+  pointer-events: none;
+}
+
+.fk-pad-key {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-family: 'Menlo', 'SFMono-Regular', ui-monospace, monospace;
+  font-size: 10px;
+  color: #6b7280;
+  pointer-events: none;
+}
+
+.fk-seq-shell {
+  margin-top: 10px;
+  background-color: #15181d;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 10px 12px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+.fk-seq-toolbar {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.fk-seq-left,
+.fk-seq-presets {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.fk-seq-play-btn {
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(240, 165, 51, 0.55);
+  background-color: rgba(240, 165, 51, 0.14);
+  color: #f0a533;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fk-seq-play-btn span {
+  margin-left: 6px;
+}
+
+.fk-seq-play-btn.is-playing {
+  background-color: #f0a533;
+  color: #111316;
+}
+
+.fk-seq-bpm {
+  font-family: 'Menlo', 'SFMono-Regular', ui-monospace, monospace;
+  font-size: 11px;
+  color: #9ba3b0;
+  margin-left: 10px;
+}
+
+.fk-seq-preset-btn {
+  height: 30px;
+  padding: 0 9px;
+  margin-left: 5px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background-color: #20242b;
+  color: #cbd2dc;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fk-seq-clear-btn {
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+}
+
+.fk-seq-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.fk-seq-grid {
+  min-width: 540px;
+}
+
+.fk-seq-row {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin-bottom: 5px;
+}
+
+.fk-seq-row:last-child {
+  margin-bottom: 0;
+}
+
+.fk-seq-track-btn {
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: flex-start;
+  justify-content: flex-start;
+  width: 68px;
+  min-width: 68px;
+  height: 26px;
+  padding: 0 7px;
+  margin-right: 6px;
+  border: 0;
+  border-radius: 5px;
+  background-color: #20242b;
+  color: #cbd2dc;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fk-seq-track-icon {
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+  color: #f0a533;
+  margin-right: 5px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+}
+
+.fk-seq-steps {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex: 1 1 auto;
+  flex: 1 1 auto;
+}
+
+.fk-seq-cell {
+  -webkit-flex: 1 1 0;
+  flex: 1 1 0;
+  height: 26px;
+  margin-right: 3px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background-color: #1f232a;
+}
+
+.fk-seq-cell.is-beat-start {
+  background-color: #262b34;
+}
+
+.fk-seq-cell.is-on {
+  background-color: #d68a1a;
+  border-color: #f0a533;
+}
+
+.fk-seq-cell.is-now {
+  box-shadow: inset 0 0 0 2px #fff2d4;
+}
+
+/* ---- CHORDS, TUNER & EXPORT/IMPORT ---- */
+.fk-modal-wide {
+  max-width: 540px;
+}
+
+.fk-btn-label-always {
+  margin-left: 6px;
+}
+
+.fk-io-bar {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.fk-io-bar > * {
+  margin-right: 8px;
+}
+
+.fk-io-bar > *:last-child {
+  margin-right: 0;
+}
+
+.fk-hidden-input {
+  display: none;
+}
+
+.fk-tools-subbar {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.fk-prog-builder {
+  background-color: #13161a;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+.fk-draft-chords {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  min-height: 32px;
+  -webkit-align-items: center;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.fk-draft-chord-chip {
+  height: 28px;
+  padding: 0 9px;
+  margin: 0 6px 6px 0;
+  border-radius: 6px;
+  border: 1px solid rgba(240, 165, 51, 0.45);
+  background-color: rgba(240, 165, 51, 0.14);
+  color: #f0a533;
+  font-family: 'Menlo', 'SFMono-Regular', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fk-qual-row {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.fk-primary-btn {
+  margin-top: 12px;
+  width: 100%;
+  height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background-color: #f0a533;
+  color: #111316;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.fk-primary-btn:disabled {
+  opacity: 0.4;
+}
+
+.fk-prog-card {
+  background-color: #13161a;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.fk-prog-card.is-playing {
+  border-color: #f0a533;
+}
+
+.fk-prog-card-top {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.fk-prog-title-wrap {
+  -webkit-flex: 1 1 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fk-prog-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #f3f4f6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fk-prog-seq {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.fk-prog-chord-text {
+  font-family: 'Menlo', 'SFMono-Regular', ui-monospace, monospace;
+  font-size: 12px;
+  color: #9ba3b0;
+  margin-right: 10px;
+  font-weight: 600;
+}
+
+.fk-prog-chord-text.is-now {
+  color: #f0a533;
+}
+
+.fk-tuner-intro {
+  margin-bottom: 14px;
+}
+
+.fk-tuner-section {
+  margin-bottom: 16px;
+}
+
+.fk-tuner-section:last-child {
+  margin-bottom: 0;
+}
+
+.fk-tuner-grid {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  margin: -4px;
+}
+
+.fk-tuner-btn {
+  width: calc(33.333% - 8px);
+  min-width: 92px;
+  margin: 4px;
+  padding: 10px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background-color: #13161a;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+}
+
+.fk-tuner-btn.is-active {
+  background-color: #f0a533;
+  border-color: #f0a533;
+  color: #111316;
+}
+
+.fk-tuner-note {
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+  font-family: 'Menlo', 'SFMono-Regular', ui-monospace, monospace;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.fk-tuner-note span {
+  margin-left: 5px;
+}
+
+.fk-tuner-str-num {
+  font-size: 11px;
+  opacity: 0.65;
+  margin-left: 0 !important;
+}
+
+.fk-tuner-freq {
+  font-family: 'Menlo', 'SFMono-Regular', ui-monospace, monospace;
+  font-size: 11px;
+  color: #8b93a1;
+  margin-top: 2px;
+}
+
+.fk-tuner-btn.is-active .fk-tuner-freq {
+  color: #291c06;
+}
+
+@media (max-width: 640px) {
   .fk-brand-mark {
     width: 26px;
     height: 26px;
@@ -1874,6 +2392,67 @@ input:focus-visible {
 
   .fk-brand span {
     display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .fk-header {
+    padding: 0 8px;
+  }
+
+  .fk-inst-switch {
+    margin: 0 4px;
+    padding: 2px;
+  }
+
+  .fk-inst-btn {
+    padding: 6px 8px;
+    font-size: 11px;
+    min-height: 32px;
+  }
+
+  .fk-header-action-btn {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    margin-left: 4px;
+  }
+
+  .fk-drum-pad {
+    width: calc(25% - 6px);
+    height: calc(50% - 6px);
+    margin: 3px;
+  }
+
+  .fk-pad-icon-wrap svg {
+    width: 34px;
+    height: 34px;
+  }
+
+  .fk-pad-label {
+    font-size: 11px;
+  }
+
+  .fk-pad-key {
+    display: none;
+  }
+
+  .fk-seq-presets {
+    margin-top: 6px;
+  }
+}
+
+@media (max-width: 380px) {
+  .fk-inst-btn {
+    padding: 6px 6px;
+    font-size: 11px;
+  }
+
+  .fk-header-action-btn {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    margin-left: 3px;
   }
 }
 

@@ -1,8 +1,39 @@
-export type InstrumentId = 'piano' | 'guitar' | 'bass';
+export type InstrumentId = 'piano' | 'guitar' | 'bass' | 'drums';
 
 export type PianoTone = 'grand' | 'electric' | 'felt';
 export type GuitarTone = 'acoustic' | 'clean' | 'drive';
 export type BassTone = 'finger' | 'pick' | 'flat';
+export type DrumKit = 'acoustic' | 'electronic' | 'tight';
+
+export type DrumPadId =
+  | 'kick'
+  | 'snare'
+  | 'hihat'
+  | 'openhat'
+  | 'lowtom'
+  | 'hightom'
+  | 'clap'
+  | 'crash';
+
+export type ScaleId = 'none' | 'major' | 'minor' | 'pentatonic' | 'blues';
+
+export type ChordQuality = '' | 'm' | '7' | 'maj7' | 'm7' | 'sus4' | 'dim' | '5';
+
+export interface ProgressionChord {
+  rootPc: number; // 0..11
+  quality: ChordQuality;
+  beats: number; // usually 4
+}
+
+export interface ChordProgression {
+  id: string;
+  name: string;
+  chords: ProgressionChord[];
+}
+
+export interface DrumPattern {
+  steps: { [padId: string]: boolean[] }; // 16 booleans per track
+}
 
 export interface ActiveNoteInfo {
   id: string;
@@ -23,6 +54,7 @@ export interface RecordedEvent {
   velocity: number;
   stringIndex?: number;
   fret?: number;
+  drumPad?: DrumPadId;
 }
 
 export interface SavedTake {
@@ -34,8 +66,6 @@ export interface SavedTake {
   bpm: number;
   events: RecordedEvent[];
 }
-
-export type ScaleId = 'none' | 'major' | 'minor' | 'pentatonic' | 'blues';
 
 export interface AppSettings {
   instrument: InstrumentId;
@@ -53,6 +83,7 @@ export interface AppSettings {
   bassTone: BassTone;
   bassTuningId: string;
   bassFrets: number; // 12 or 15
+  drumKit: DrumKit;
   showLabels: boolean;
   scaleRoot: number; // 0 (C) to 11 (B)
   scaleId: ScaleId;
@@ -75,6 +106,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   bassTone: 'finger',
   bassTuningId: 'standard',
   bassFrets: 12,
+  drumKit: 'acoustic',
   showLabels: true,
   scaleRoot: 0,
   scaleId: 'none',

@@ -303,3 +303,41 @@ export function getScaleNoteStatus(midi: number, rootPc: number, scaleId: string
   }
   return 'none';
 }
+
+export interface ChordQualityOption {
+  id: '' | 'm' | '7' | 'maj7' | 'm7' | 'sus4' | 'dim' | '5';
+  label: string;
+  intervals: number[];
+}
+
+export var CHORD_QUALITY_OPTIONS: ChordQualityOption[] = [
+  { id: '', label: 'Maj', intervals: [0, 4, 7] },
+  { id: 'm', label: 'm', intervals: [0, 3, 7] },
+  { id: '7', label: '7', intervals: [0, 4, 7, 10] },
+  { id: 'maj7', label: 'maj7', intervals: [0, 4, 7, 11] },
+  { id: 'm7', label: 'm7', intervals: [0, 3, 7, 10] },
+  { id: 'sus4', label: 'sus4', intervals: [0, 5, 7] },
+  { id: 'dim', label: 'dim', intervals: [0, 3, 6] },
+  { id: '5', label: '5', intervals: [0, 7] },
+];
+
+export function formatChordSymbol(rootPc: number, quality: string): string {
+  var name = NOTE_NAMES[((rootPc % 12) + 12) % 12];
+  return name + quality;
+}
+
+export function buildChordMidis(rootPc: number, quality: string, baseOctave: number): number[] {
+  var intervals = [0, 4, 7];
+  for (var i = 0; i < CHORD_QUALITY_OPTIONS.length; i++) {
+    if (CHORD_QUALITY_OPTIONS[i].id === quality) {
+      intervals = CHORD_QUALITY_OPTIONS[i].intervals;
+      break;
+    }
+  }
+  var base = (baseOctave + 1) * 12 + (((rootPc % 12) + 12) % 12);
+  var out: number[] = [];
+  for (var j = 0; j < intervals.length; j++) {
+    out.push(base + intervals[j]);
+  }
+  return out;
+}

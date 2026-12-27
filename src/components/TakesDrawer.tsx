@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Play, Square, Trash2, X, Repeat } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Download, Play, Repeat, Square, Trash2, Upload, X } from 'lucide-react';
 import { SavedTake } from '../types';
 
 interface TakesDrawerProps {
@@ -13,6 +13,8 @@ interface TakesDrawerProps {
   onToggleLoop: () => void;
   onDeleteTake: (id: string) => void;
   onRenameTake: (id: string, newName: string) => void;
+  onExportTakes: () => void;
+  onImportTakesJson: (rawJson: string) => void;
 }
 
 function formatDuration(ms: number): string {
@@ -26,6 +28,7 @@ function formatDuration(ms: number): string {
 function instrumentLabel(inst: string): string {
   if (inst === 'piano') return 'Piano';
   if (inst === 'guitar') return 'Guitar';
+  if (inst === 'drums') return 'Drums';
   return 'Bass';
 }
 
@@ -40,6 +43,8 @@ export const TakesDrawer: React.FC<TakesDrawerProps> = function (props) {
   var onToggleLoop = props.onToggleLoop;
   var onDeleteTake = props.onDeleteTake;
   var onRenameTake = props.onRenameTake;
+  var onExportTakes = props.onExportTakes;
+  var onImportTakesJson = props.onImportTakesJson;
 
   var _editingId = useState<string | null>(null);
   var editingId = _editingId[0];
@@ -48,6 +53,8 @@ export const TakesDrawer: React.FC<TakesDrawerProps> = function (props) {
   var _draftName = useState('');
   var draftName = _draftName[0];
   var setDraftName = _draftName[1];
+
+  var fileInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!open) return null;
 
@@ -80,7 +87,7 @@ export const TakesDrawer: React.FC<TakesDrawerProps> = function (props) {
               aria-label="Toggle playback loop"
               title="Loop playback"
             >
-              <Repeat size={17} />
+              <Repeat size={16} />
               <span className="fk-btn-label">Loop</span>
             </button>
             <button
@@ -95,11 +102,51 @@ export const TakesDrawer: React.FC<TakesDrawerProps> = function (props) {
         </div>
 
         <div className="fk-modal-body">
+          <div className="fk-io-bar">
+            <button
+              type="button"
+              className="fk-util-btn"
+              disabled={takes.length === 0}
+              onClick={onExportTakes}
+            >
+              <Download size={14} />
+              <span className="fk-btn-label-always">Export JSON</span>
+            </button>
+            <button
+              type="button"
+              className="fk-util-btn"
+              onClick={function () {
+                if (fileInputRef.current) fileInputRef.current.click();
+              }}
+            >
+              <Upload size={14} />
+              <span className="fk-btn-label-always">Import JSON</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="fk-hidden-input"
+              onChange={function (e) {
+                var files = e.target.files;
+                if (!files || files.length === 0) return;
+                var reader = new FileReader();
+                reader.onload = function () {
+                  if (typeof reader.result === 'string') {
+                    onImportTakesJson(reader.result);
+                  }
+                };
+                reader.readAsText(files[0]);
+                e.target.value = '';
+              }}
+            />
+          </div>
+
           {takes.length === 0 ? (
             <div className="fk-empty-state">
               <p className="fk-empty-title">No recordings yet</p>
               <p className="fk-empty-desc">
-                Tap Record in the control bar, play any notes on the piano, guitar, or bass, then stop to save your take offline.
+                Tap Record in the control bar, play any notes on the piano, guitar, bass, or drums, then stop to save your take offline.
               </p>
             </div>
           ) : (
