@@ -174,7 +174,7 @@ function renderDrumIcon(pad: DrumPadId, size: number) {
   );
 }
 
-export const DrumKitView: React.FC<DrumKitViewProps> = function (props) {
+export const DrumKitView: React.FC<DrumKitViewProps> = React.memo(function DrumKitView(props) {
   var pattern = props.pattern;
   var isLoopPlaying = props.isLoopPlaying;
   var currentStep = props.currentStep;
@@ -449,4 +449,4 @@ export const DrumKitView: React.FC<DrumKitViewProps> = function (props) {
       </div>
     </div>
   );
-};
+});

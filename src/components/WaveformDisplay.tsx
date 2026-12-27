@@ -8,13 +8,14 @@ interface WaveformDisplayProps {
   muted: boolean;
 }
 
-export const WaveformDisplay: React.FC<WaveformDisplayProps> = function (props) {
+export const WaveformDisplay: React.FC<WaveformDisplayProps> = React.memo(function WaveformDisplay(props) {
   var activeMidis = props.activeMidis;
   var lastPlayedMidi = props.lastPlayedMidi;
   var muted = props.muted;
   var canvasRef = useRef<HTMLCanvasElement | null>(null);
   var containerRef = useRef<HTMLDivElement | null>(null);
   var levelBarRef = useRef<HTMLDivElement | null>(null);
+  var wakeFnRef = useRef<(() => void) | null>(null);
 
   useEffect(function () {
     const canvas = canvasRef.current;
@@ -33,16 +34,27 @@ export const WaveformDisplay: React.FC<WaveformDisplayProps> = function (props) 
       reducedMotion = false;
     }
 
+    var ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+    var isLegacyTouch =
+      ua.indexOf('OS 12_') !== -1 ||
+      ua.indexOf('OS 11_') !== -1 ||
+      (typeof navigator !== 'undefined' &&
+        typeof navigator.hardwareConcurrency === 'number' &&
+        navigator.hardwareConcurrency <= 2);
+
+    var cachedW = 120;
+    var cachedH = 48;
+
     var resize = function () {
-      if (!canvas || !container) return;
       var rect = container.getBoundingClientRect();
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      var w = Math.max(120, Math.floor(rect.width));
-      var h = Math.max(36, Math.floor(rect.height));
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      canvas.style.width = String(w) + 'px';
-      canvas.style.height = String(h) + 'px';
+      var rawDpr = window.devicePixelRatio || 1;
+      var dpr = isLegacyTouch ? 1 : Math.min(rawDpr, 1.5);
+      cachedW = Math.max(120, Math.floor(rect.width));
+      cachedH = Math.max(36, Math.floor(rect.height));
+      canvas.width = Math.round(cachedW * dpr);
+      canvas.height = Math.round(cachedH * dpr);
+      canvas.style.width = String(cachedW) + 'px';
+      canvas.style.height = String(cachedH) + 'px';
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
@@ -50,16 +62,18 @@ export const WaveformDisplay: React.FC<WaveformDisplayProps> = function (props) 
     window.addEventListener('resize', resize);
 
     var rafId = 0;
+    var idleTimer = 0;
+    var destroyed = false;
+    var sleeping = false;
+    var silentFrames = 0;
+    var frameToggle = false;
+    var lastPct = -1;
     var timeData: Uint8Array | null = null;
 
-    var draw = function () {
-      var rect = container.getBoundingClientRect();
-      var w = Math.max(120, rect.width);
-      var h = Math.max(36, rect.height);
-
+    var drawFlat = function () {
+      var w = cachedW;
+      var h = cachedH;
       ctx.clearRect(0, 0, w, h);
-
-      // Subtle center reference hairline
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -67,58 +81,154 @@ export const WaveformDisplay: React.FC<WaveformDisplayProps> = function (props) 
       ctx.lineTo(w, h / 2);
       ctx.stroke();
 
-      var analyser = audioEngine.getAnalyser();
-      var peak = 0;
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(240, 165, 51, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
 
-      if (analyser && !reducedMotion) {
-        if (!timeData || timeData.length !== analyser.fftSize) {
-          timeData = new Uint8Array(analyser.fftSize);
+      if (levelBarRef.current && lastPct !== 0) {
+        lastPct = 0;
+        levelBarRef.current.style.transform = 'scaleX(0)';
+      }
+    };
+
+    var scheduleSleepPoll = function () {
+      if (destroyed) return;
+      sleeping = true;
+      idleTimer = window.setTimeout(function () {
+        if (destroyed) return;
+        var analyser = audioEngine.getAnalyser();
+        if (analyser) {
+          if (!timeData || timeData.length !== analyser.fftSize) {
+            timeData = new Uint8Array(analyser.fftSize);
+          }
+          analyser.getByteTimeDomainData(timeData as Uint8Array<ArrayBuffer>);
+          for (var i = 0; i < timeData.length; i += 4) {
+            if (Math.abs(timeData[i] - 128) > 1) {
+              sleeping = false;
+              silentFrames = 0;
+              rafId = window.requestAnimationFrame(draw);
+              return;
+            }
+          }
         }
-        analyser.getByteTimeDomainData(timeData as Uint8Array<ArrayBuffer>);
+        scheduleSleepPoll();
+      }, 140);
+    };
 
-        var sliceWidth = w / (timeData.length - 1);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#f0a533';
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-
-        for (var i = 0; i < timeData.length; i++) {
-          var v = (timeData[i] - 128) / 128;
-          var absV = Math.abs(v);
-          if (absV > peak) peak = absV;
-          var x = i * sliceWidth;
-          var y = h / 2 + v * (h * 0.44);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+    var draw = function () {
+      if (destroyed) return;
+      if (isLegacyTouch) {
+        frameToggle = !frameToggle;
+        if (frameToggle) {
+          rafId = window.requestAnimationFrame(draw);
+          return;
         }
-        ctx.stroke();
-      } else {
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = 'rgba(240, 165, 51, 0.45)';
-        ctx.beginPath();
-        ctx.moveTo(0, h / 2);
-        ctx.lineTo(w, h / 2);
-        ctx.stroke();
       }
 
-      if (levelBarRef.current) {
-        var pct = Math.min(100, Math.round(peak * 220));
+      var w = cachedW;
+      var h = cachedH;
+      var analyser = audioEngine.getAnalyser();
+
+      if (!analyser || reducedMotion) {
+        drawFlat();
+        if (!reducedMotion) scheduleSleepPoll();
+        return;
+      }
+
+      if (!timeData || timeData.length !== analyser.fftSize) {
+        timeData = new Uint8Array(analyser.fftSize);
+      }
+      analyser.getByteTimeDomainData(timeData as Uint8Array<ArrayBuffer>);
+
+      var peak = 0;
+      var len = timeData.length;
+      var sliceWidth = w / (len - 1);
+
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#f0a533';
+      ctx.beginPath();
+
+      for (var i = 0; i < len; i++) {
+        var v = (timeData[i] - 128) / 128;
+        var absV = v < 0 ? -v : v;
+        if (absV > peak) peak = absV;
+        var x = i * sliceWidth;
+        var y = h / 2 + v * (h * 0.44);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      var pct = Math.min(100, Math.round(peak * 220));
+      if (levelBarRef.current && pct !== lastPct) {
+        lastPct = pct;
         levelBarRef.current.style.transform = 'scaleX(' + String(pct / 100) + ')';
       }
 
-      if (!reducedMotion) {
+      if (peak < 0.004) {
+        silentFrames += 1;
+        if (silentFrames >= 14) {
+          drawFlat();
+          scheduleSleepPoll();
+          return;
+        }
+      } else {
+        silentFrames = 0;
+      }
+
+      rafId = window.requestAnimationFrame(draw);
+    };
+
+    wakeFnRef.current = function () {
+      if (destroyed || reducedMotion) return;
+      if (sleeping) {
+        sleeping = false;
+        silentFrames = 0;
+        if (idleTimer) {
+          window.clearTimeout(idleTimer);
+          idleTimer = 0;
+        }
         rafId = window.requestAnimationFrame(draw);
+      } else {
+        silentFrames = 0;
       }
     };
 
-    draw();
+    drawFlat();
+    if (!reducedMotion) {
+      scheduleSleepPoll();
+    }
 
     return function () {
+      destroyed = true;
+      wakeFnRef.current = null;
       window.removeEventListener('resize', resize);
       if (rafId) window.cancelAnimationFrame(rafId);
+      if (idleTimer) window.clearTimeout(idleTimer);
     };
   }, []);
+
+  // Wake oscilloscope instantly whenever notes play
+  useEffect(
+    function () {
+      if ((activeMidis.length > 0 || lastPlayedMidi !== null) && wakeFnRef.current) {
+        wakeFnRef.current();
+      }
+    },
+    [activeMidis, lastPlayedMidi]
+  );
 
   var sortedUnique: number[] = [];
   var seen: { [m: number]: boolean } = {};
@@ -174,4 +284,4 @@ export const WaveformDisplay: React.FC<WaveformDisplayProps> = function (props) 
       </div>
     </div>
   );
-};
+});

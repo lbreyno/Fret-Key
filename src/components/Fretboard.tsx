@@ -28,7 +28,7 @@ interface StringAnimState {
 
 var SINGLE_DOTS: { [fret: number]: boolean } = { 3: true, 5: true, 7: true, 9: true, 15: true };
 
-export const Fretboard: React.FC<FretboardProps> = function (props) {
+export const Fretboard: React.FC<FretboardProps> = React.memo(function Fretboard(props) {
   var mode = props.mode;
   var tuning = props.tuning;
   var frets = props.frets;
@@ -596,4 +596,4 @@ export const Fretboard: React.FC<FretboardProps> = function (props) {
       </div>
     </div>
   );
-};
+});

@@ -204,16 +204,33 @@ export default function App() {
     }, 2600);
   };
 
-  // Persist settings, takes, drum pattern, and progressions to localStorage
+  var settingsSaveTimerRef = useRef<number | null>(null);
+
+  // Persist settings (debounced so slider drags don't block iOS flash storage)
   useEffect(
     function () {
       audioEngine.setVolume(settings.volume, settings.muted);
       audioEngine.setReverb(settings.reverb);
       audioEngine.setSustain(settings.sustain);
-      saveSettings(settings);
+      if (settingsSaveTimerRef.current !== null) {
+        window.clearTimeout(settingsSaveTimerRef.current);
+      }
+      settingsSaveTimerRef.current = window.setTimeout(function () {
+        settingsSaveTimerRef.current = null;
+        saveSettings(settingsRef.current);
+      }, 250);
     },
     [settings]
   );
+
+  useEffect(function () {
+    return function () {
+      if (settingsSaveTimerRef.current !== null) {
+        window.clearTimeout(settingsSaveTimerRef.current);
+        saveSettings(settingsRef.current);
+      }
+    };
+  }, []);
 
   useEffect(
     function () {
@@ -235,20 +252,6 @@ export default function App() {
     },
     [progressions]
   );
-
-  // Fix iOS 12.5.8 Safari viewport height (avoids 100vh bottom toolbar clipping)
-  useEffect(function () {
-    var applyViewportHeight = function () {
-      document.documentElement.style.setProperty('--app-height', String(window.innerHeight) + 'px');
-    };
-    applyViewportHeight();
-    window.addEventListener('resize', applyViewportHeight);
-    window.addEventListener('orientationchange', applyViewportHeight);
-    return function () {
-      window.removeEventListener('resize', applyViewportHeight);
-      window.removeEventListener('orientationchange', applyViewportHeight);
-    };
-  }, []);
 
   // Track online/offline state and service worker readiness
   useEffect(function () {
@@ -354,7 +357,10 @@ export default function App() {
             audioEngine.playDrum(tr, kit, tr === 'hihat' ? 0.72 : 0.9);
           }
         }
-        setDrumStep(step);
+        // Only trigger React re-render when the drum sequencer grid is actually visible
+        if (settingsRef.current.instrument === 'drums') {
+          setDrumStep(step);
+        }
         drumStepRef.current = (step + 1) % 16;
       };
 
@@ -510,6 +516,35 @@ export default function App() {
       crash: 49,
     };
     recordNoteStart(mapMidi[pad] || 36, 'drums', velocity, undefined, undefined, pad);
+  }, []);
+
+  var handleToggleDrumStep = useCallback(function (pad: DrumPadId, idx: number) {
+    setDrumPattern(function (prev) {
+      var nextSteps: { [p: string]: boolean[] } = {};
+      var ks = Object.keys(prev.steps);
+      for (var i = 0; i < ks.length; i++) {
+        nextSteps[ks[i]] = prev.steps[ks[i]].slice();
+      }
+      if (!nextSteps[pad]) {
+        nextSteps[pad] = createEmptyDrumPattern().steps.kick;
+      }
+      nextSteps[pad][idx] = !nextSteps[pad][idx];
+      return { steps: nextSteps };
+    });
+  }, []);
+
+  var handleToggleDrumLoop = useCallback(function () {
+    setIsDrumLoopPlaying(function (v) {
+      return !v;
+    });
+  }, []);
+
+  var handleLoadDrumPreset = useCallback(function (presetId: string) {
+    if (presetId === 'clear') {
+      setDrumPattern(createEmptyDrumPattern());
+    } else {
+      setDrumPattern(getPresetDrumPattern(presetId));
+    }
   }, []);
 
   var stopPlayback = useCallback(function () {
@@ -1249,32 +1284,9 @@ export default function App() {
               currentStep={drumStep}
               bpm={settings.metronomeBpm}
               onHitPad={handleDrumHit}
-              onToggleStep={function (pad, idx) {
-                setDrumPattern(function (prev) {
-                  var nextSteps: { [p: string]: boolean[] } = {};
-                  var ks = Object.keys(prev.steps);
-                  for (var i = 0; i < ks.length; i++) {
-                    nextSteps[ks[i]] = prev.steps[ks[i]].slice();
-                  }
-                  if (!nextSteps[pad]) {
-                    nextSteps[pad] = createEmptyDrumPattern().steps.kick;
-                  }
-                  nextSteps[pad][idx] = !nextSteps[pad][idx];
-                  return { steps: nextSteps };
-                });
-              }}
-              onToggleLoop={function () {
-                setIsDrumLoopPlaying(function (v) {
-                  return !v;
-                });
-              }}
-              onLoadPreset={function (presetId) {
-                if (presetId === 'clear') {
-                  setDrumPattern(createEmptyDrumPattern());
-                } else {
-                  setDrumPattern(getPresetDrumPattern(presetId));
-                }
-              }}
+              onToggleStep={handleToggleDrumStep}
+              onToggleLoop={handleToggleDrumLoop}
+              onLoadPreset={handleLoadDrumPreset}
             />
           )}
         </section>
@@ -1298,94 +1310,100 @@ export default function App() {
         </div>
       ) : null}
 
-      <TakesDrawer
-        open={showTakes}
-        takes={takes}
-        playingTakeId={playingTakeId}
-        loopEnabled={loopEnabled}
-        onClose={function () {
-          setShowTakes(false);
-        }}
-        onPlayTake={playTake}
-        onStopPlayback={stopPlayback}
-        onToggleLoop={function () {
-          setLoopEnabled(function (v) {
-            return !v;
-          });
-        }}
-        onDeleteTake={function (id) {
-          if (playingTakeId === id) stopPlayback();
-          setTakes(function (prev) {
-            return prev.filter(function (t) {
-              return t.id !== id;
+      {showTakes ? (
+        <TakesDrawer
+          open={showTakes}
+          takes={takes}
+          playingTakeId={playingTakeId}
+          loopEnabled={loopEnabled}
+          onClose={function () {
+            setShowTakes(false);
+          }}
+          onPlayTake={playTake}
+          onStopPlayback={stopPlayback}
+          onToggleLoop={function () {
+            setLoopEnabled(function (v) {
+              return !v;
             });
-          });
-        }}
-        onRenameTake={function (id, newName) {
-          setTakes(function (prev) {
-            return prev.map(function (t) {
-              if (t.id !== id) return t;
-              return {
-                id: t.id,
-                name: newName,
-                instrument: t.instrument,
-                durationMs: t.durationMs,
-                createdAt: t.createdAt,
-                bpm: t.bpm,
-                events: t.events,
-              };
+          }}
+          onDeleteTake={function (id) {
+            if (playingTakeId === id) stopPlayback();
+            setTakes(function (prev) {
+              return prev.filter(function (t) {
+                return t.id !== id;
+              });
             });
-          });
-        }}
-        onExportTakes={handleExportTakes}
-        onImportTakesJson={handleImportTakesJson}
-      />
+          }}
+          onRenameTake={function (id, newName) {
+            setTakes(function (prev) {
+              return prev.map(function (t) {
+                if (t.id !== id) return t;
+                return {
+                  id: t.id,
+                  name: newName,
+                  instrument: t.instrument,
+                  durationMs: t.durationMs,
+                  createdAt: t.createdAt,
+                  bpm: t.bpm,
+                  events: t.events,
+                };
+              });
+            });
+          }}
+          onExportTakes={handleExportTakes}
+          onImportTakesJson={handleImportTakesJson}
+        />
+      ) : null}
 
-      <TunerAndChordsSheet
-        key={showTools ? toolsTab : 'closed'}
-        open={showTools}
-        initialTab={toolsTab}
-        guitarTuning={guitarTuning}
-        bassTuning={bassTuning}
-        activeTunerMidi={activeTunerMidi}
-        progressions={progressions}
-        playingProgId={playingProgId}
-        playingProgStep={playingProgStep}
-        bpm={settings.metronomeBpm}
-        onClose={function () {
-          setShowTools(false);
-        }}
-        onToggleTunerTone={toggleTunerTone}
-        onPlayProgression={playProgression}
-        onStopProgression={stopProgression}
-        onSaveProgression={function (prog) {
-          setProgressions(function (prev) {
-            return [prog].concat(prev).slice(0, 20);
-          });
-          showNotice('Saved ' + prog.name);
-        }}
-        onDeleteProgression={function (id) {
-          if (playingProgId === id) stopProgression();
-          setProgressions(function (prev) {
-            return prev.filter(function (p) {
-              return p.id !== id;
+      {showTools ? (
+        <TunerAndChordsSheet
+          key={toolsTab}
+          open={showTools}
+          initialTab={toolsTab}
+          guitarTuning={guitarTuning}
+          bassTuning={bassTuning}
+          activeTunerMidi={activeTunerMidi}
+          progressions={progressions}
+          playingProgId={playingProgId}
+          playingProgStep={playingProgStep}
+          bpm={settings.metronomeBpm}
+          onClose={function () {
+            setShowTools(false);
+          }}
+          onToggleTunerTone={toggleTunerTone}
+          onPlayProgression={playProgression}
+          onStopProgression={stopProgression}
+          onSaveProgression={function (prog) {
+            setProgressions(function (prev) {
+              return [prog].concat(prev).slice(0, 20);
             });
-          });
-        }}
-        onMakeProgId={makeProgId}
-      />
+            showNotice('Saved ' + prog.name);
+          }}
+          onDeleteProgression={function (id) {
+            if (playingProgId === id) stopProgression();
+            setProgressions(function (prev) {
+              return prev.filter(function (p) {
+                return p.id !== id;
+              });
+            });
+          }}
+          onMakeProgId={makeProgId}
+        />
+      ) : null}
 
-      <SoundSheet
-        open={showSound}
-        settings={settings}
-        isOnline={isOnline}
-        swReady={swReady}
-        onClose={function () {
-          setShowSound(false);
-        }}
-        onUpdate={updateSettings}
-        onResetDefaults={handleResetDefaults}
-      />
+      {showSound ? (
+        <SoundSheet
+          open={showSound}
+          settings={settings}
+          isOnline={isOnline}
+          swReady={swReady}
+          onClose={function () {
+            setShowSound(false);
+          }}
+          onUpdate={updateSettings}
+          onResetDefaults={handleResetDefaults}
+        />
+      ) : null}
     </div>
   );
 }

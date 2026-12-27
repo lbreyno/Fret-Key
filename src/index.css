@@ -661,8 +661,6 @@ input:focus-visible {
   border-bottom: 4px solid #bcc2cb;
   border-radius: 0 0 7px 7px;
   overflow: hidden;
-  -webkit-transition: -webkit-transform 55ms ease, background 55ms ease;
-  transition: transform 55ms ease, background 55ms ease;
 }
 
 .fk-white-key:first-child {
@@ -739,10 +737,8 @@ input:focus-visible {
   border-right: 1px solid #090a0c;
   border-bottom: 5px solid #090a0c;
   border-radius: 0 0 6px 6px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.36);
   overflow: hidden;
-  -webkit-transition: -webkit-transform 55ms ease, background 55ms ease;
-  transition: transform 55ms ease, background 55ms ease;
 }
 
 .fk-black-key.is-active {
@@ -1006,9 +1002,8 @@ input:focus-visible {
 
 .fk-string-wire.is-vibrating {
   background-color: #ffca63;
-  box-shadow: 0 0 8px rgba(240, 165, 51, 0.9);
-  -webkit-animation: fk-string-vibe 420ms ease-out;
-  animation: fk-string-vibe 420ms ease-out;
+  -webkit-animation: fk-string-vibe 380ms ease-out;
+  animation: fk-string-vibe 380ms ease-out;
 }
 
 @-webkit-keyframes fk-string-vibe {
@@ -1145,9 +1140,8 @@ input:focus-visible {
   background-color: #f0a533;
   border: 2px solid #fff2d4;
   color: #111316;
-  box-shadow: 0 0 12px rgba(240, 165, 51, 0.7);
-  -webkit-transform: scale(1.08);
-  transform: scale(1.08);
+  -webkit-transform: scale(1.06);
+  transform: scale(1.06);
 }
 
 .fk-fret-numbers {
@@ -1267,7 +1261,6 @@ input:focus-visible {
 .fk-strum-slot.is-hit .fk-strum-wire {
   height: 3px;
   background-color: #f0a533;
-  box-shadow: 0 0 8px rgba(240, 165, 51, 0.85);
 }
 
 /* ---- FOOTER HINT ---- */
@@ -1995,8 +1988,6 @@ input:focus-visible {
   -webkit-justify-content: center;
   justify-content: center;
   overflow: hidden;
-  -webkit-transition: -webkit-transform 55ms ease, border-color 80ms ease;
-  transition: transform 55ms ease, border-color 80ms ease;
 }
 
 .fk-drum-pad.is-accent-pad {
@@ -2039,8 +2030,6 @@ input:focus-visible {
   color: #d6dbe3;
   margin-bottom: 6px;
   pointer-events: none;
-  -webkit-transition: color 70ms ease, -webkit-transform 70ms ease;
-  transition: color 70ms ease, transform 70ms ease;
 }
 
 .fk-drum-pad.is-accent-pad .fk-pad-icon-wrap {

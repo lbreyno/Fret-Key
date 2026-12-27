@@ -13,7 +13,7 @@ interface PianoKeyboardProps {
   onNoteOff: (midi: number) => void;
 }
 
-export const PianoKeyboard: React.FC<PianoKeyboardProps> = function (props) {
+export const PianoKeyboard: React.FC<PianoKeyboardProps> = React.memo(function PianoKeyboard(props) {
   var startOctave = props.startOctave;
   var whiteKeyCount = props.whiteKeyCount;
   var showLabels = props.showLabels;
@@ -30,6 +30,7 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = function (props) {
   var isMouseDownRef = useRef(false);
   var callbacksRef = useRef({ onNoteOn: onNoteOn, onNoteOff: onNoteOff, startOctave: startOctave });
   callbacksRef.current = { onNoteOn: onNoteOn, onNoteOff: onNoteOff, startOctave: startOctave };
+  var rectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
 
   var _activeState = useState<{ [midi: number]: boolean }>({});
   var activeMap = _activeState[0];
@@ -64,6 +65,9 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = function (props) {
     [keys]
   );
 
+  var layoutRef = useRef({ whiteKeys: whiteKeys, blackKeys: blackKeys });
+  layoutRef.current = { whiteKeys: whiteKeys, blackKeys: blackKeys };
+
   var setKeyVisual = function (midi: number, down: boolean) {
     setActiveMap(function (prev) {
       var next: { [m: number]: boolean } = {};
@@ -91,26 +95,47 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = function (props) {
     }
   };
 
-  var findMidiAtPoint = function (clientX: number, clientY: number): number | null {
-    var el = document.elementFromPoint(clientX, clientY);
+  var refreshRect = function () {
+    var el = containerRef.current;
     if (!el) return null;
-    var node: Element | null = el;
-    while (node && node !== containerRef.current) {
-      var attr = node.getAttribute('data-midi');
-      if (attr !== null) {
-        var parsed = parseInt(attr, 10);
-        if (!isNaN(parsed)) return parsed;
+    var r = el.getBoundingClientRect();
+    rectRef.current = { left: r.left, top: r.top, width: r.width, height: r.height };
+    return rectRef.current;
+  };
+
+  // Pure-geometry hit-test: avoids expensive document.elementFromPoint() on iOS 12 touchmove
+  var findMidiAtPoint = function (clientX: number, clientY: number): number | null {
+    var rect = rectRef.current || refreshRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    var x = clientX - rect.left;
+    var y = clientY - rect.top;
+    if (x < 0 || x > rect.width || y < 0 || y > rect.height) return null;
+
+    var whites = layoutRef.current.whiteKeys;
+    var blacks = layoutRef.current.blackKeys;
+    var whiteCount = Math.max(1, whites.length);
+    var relX = (x / rect.width) * 100;
+    var relY = y / rect.height;
+    var whiteWidthPct = 100 / whiteCount;
+
+    if (relY <= 0.61) {
+      var blackWidthPct = whiteWidthPct * 0.62;
+      for (var b = 0; b < blacks.length; b++) {
+        var bk = blacks[b];
+        var leftPct = (bk.whiteIndex + 1) * whiteWidthPct - blackWidthPct / 2;
+        if (relX >= leftPct && relX <= leftPct + blackWidthPct) {
+          return bk.midi;
+        }
       }
-      node = node.parentElement;
     }
-    return null;
+
+    var wIdx = Math.min(whiteCount - 1, Math.max(0, Math.floor((x / rect.width) * whiteCount)));
+    return whites[wIdx] ? whites[wIdx].midi : null;
   };
 
   var getVelocityFromPoint = function (clientY: number): number {
-    var el = containerRef.current;
-    if (!el) return 0.85;
-    var rect = el.getBoundingClientRect();
-    if (rect.height <= 0) return 0.85;
+    var rect = rectRef.current;
+    if (!rect || rect.height <= 0) return 0.85;
     var ratio = (clientY - rect.top) / rect.height;
     return Math.max(0.45, Math.min(1, 0.52 + ratio * 0.52));
   };
@@ -122,6 +147,7 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = function (props) {
 
     var handleTouchStart = function (e: TouchEvent) {
       e.preventDefault();
+      refreshRect();
       var touches = e.changedTouches;
       for (var i = 0; i < touches.length; i++) {
         var t = touches[i];
@@ -187,12 +213,14 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = function (props) {
       }
     };
 
+    window.addEventListener('resize', refreshRect);
     el.addEventListener('touchstart', handleTouchStart, { passive: false });
     el.addEventListener('touchmove', handleTouchMove, { passive: false });
     el.addEventListener('touchend', handleTouchEnd, { passive: false });
     el.addEventListener('touchcancel', handleTouchEnd, { passive: false });
 
     return function () {
+      window.removeEventListener('resize', refreshRect);
       el.removeEventListener('touchstart', handleTouchStart);
       el.removeEventListener('touchmove', handleTouchMove);
       el.removeEventListener('touchend', handleTouchEnd);
@@ -374,4 +402,4 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = function (props) {
       ) : null}
     </div>
   );
-};
+});

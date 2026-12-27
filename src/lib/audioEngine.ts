@@ -13,6 +13,7 @@ class OfflineAudioEngine {
   private dryGain: GainNode | null = null;
   private wetGain: GainNode | null = null;
   private reverbNode: ConvolverNode | null = null;
+  private reverbConnected = false;
   private compressor: DynamicsCompressorNode | null = null;
   private analyser: AnalyserNode | null = null;
   private driveCurve: Float32Array | null = null;
@@ -72,15 +73,18 @@ class OfflineAudioEngine {
     wet.gain.value = this.reverbAmount;
 
     var reverb = ctx.createConvolver();
-    reverb.buffer = this.createImpulseResponse(ctx, 2.0, 2.8);
+    reverb.buffer = this.createImpulseResponse(ctx, 1.1, 3.2);
 
     var analyser = ctx.createAnalyser();
-    analyser.fftSize = 512;
-    analyser.smoothingTimeConstant = 0.75;
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.72;
 
     dry.connect(comp);
-    reverb.connect(wet);
-    wet.connect(comp);
+    if (this.reverbAmount > 0.005) {
+      reverb.connect(wet);
+      wet.connect(comp);
+      this.reverbConnected = true;
+    }
     comp.connect(master);
     master.connect(analyser);
     analyser.connect(ctx.destination);
@@ -91,7 +95,7 @@ class OfflineAudioEngine {
     this.wetGain = wet;
     this.reverbNode = reverb;
     this.analyser = analyser;
-    this.noiseBuffer = this.createNoiseBuffer(ctx, 0.25);
+    this.noiseBuffer = this.createNoiseBuffer(ctx, 0.2);
     this.driveCurve = this.createDriveCurve(2.8);
   }
 
@@ -175,7 +179,24 @@ class OfflineAudioEngine {
 
   public setReverb(amount: number): void {
     this.reverbAmount = Math.max(0, Math.min(0.65, amount));
-    if (this.ctx && this.wetGain) {
+    if (this.ctx && this.wetGain && this.reverbNode && this.compressor) {
+      if (this.reverbAmount <= 0.005 && this.reverbConnected) {
+        try {
+          this.reverbNode.disconnect();
+          this.wetGain.disconnect();
+        } catch (err) {
+          // Ignore
+        }
+        this.reverbConnected = false;
+      } else if (this.reverbAmount > 0.005 && !this.reverbConnected) {
+        try {
+          this.reverbNode.connect(this.wetGain);
+          this.wetGain.connect(this.compressor);
+        } catch (err) {
+          // Ignore
+        }
+        this.reverbConnected = true;
+      }
       try {
         this.wetGain.gain.setTargetAtTime(this.reverbAmount, this.ctx.currentTime, 0.02);
       } catch (err) {
@@ -194,7 +215,18 @@ class OfflineAudioEngine {
 
   private routeToOutput(node: AudioNode): void {
     if (this.dryGain) node.connect(this.dryGain);
-    if (this.reverbNode) node.connect(this.reverbNode);
+    if (this.reverbNode && this.reverbConnected) node.connect(this.reverbNode);
+  }
+
+  private scheduleDisconnect(node: AudioNode, delaySec: number): void {
+    var ms = Math.max(80, Math.round(delaySec * 1000) + 60);
+    window.setTimeout(function () {
+      try {
+        node.disconnect();
+      } catch (err) {
+        // Ignore
+      }
+    }, ms);
   }
 
   // ---- PIANO SYNTHESIS ----
@@ -210,9 +242,9 @@ class OfflineAudioEngine {
       delete this.activePianoVoices[midi];
     }
 
-    // Keep max polyphony comfortable for iOS 12 hardware
+    // Keep max polyphony crisp and fast on iOS 12 hardware
     var keys = Object.keys(this.activePianoVoices);
-    if (keys.length >= 12) {
+    if (keys.length >= 8) {
       var oldestKey = keys[0];
       var oldestTime = this.activePianoVoices[Number(oldestKey)].createdAt;
       for (var k = 1; k < keys.length; k++) {
@@ -230,7 +262,7 @@ class OfflineAudioEngine {
     var freq = midiToFrequency(midi);
     var isHigh = midi > 72;
     var pitchScale = Math.max(0.38, 1 - (midi - 48) * 0.014);
-    var baseDecay = (tone === 'electric' ? 2.4 : tone === 'felt' ? 1.85 : 2.8) * pitchScale * this.sustainMult;
+    var baseDecay = (tone === 'electric' ? 2.1 : tone === 'felt' ? 1.65 : 2.4) * pitchScale * this.sustainMult;
 
     var env = ctx.createGain();
     var filter = ctx.createBiquadFilter();
@@ -238,122 +270,113 @@ class OfflineAudioEngine {
 
     var osc1 = ctx.createOscillator();
     var osc2 = ctx.createOscillator();
-    var osc3 = ctx.createOscillator();
     var g1 = ctx.createGain();
     var g2 = ctx.createGain();
-    var g3 = ctx.createGain();
 
     if (tone === 'electric') {
-      // Warm tine electric piano
+      // Warm tine electric piano (2 oscillators for crisp CPU headroom)
       osc1.type = 'sine';
       osc2.type = 'triangle';
-      osc3.type = 'sine';
       osc1.frequency.setValueAtTime(freq, now);
       osc2.frequency.setValueAtTime(freq * 2, now);
-      osc3.frequency.setValueAtTime(freq * 3, now);
-      g1.gain.value = 0.62;
-      g2.gain.value = 0.16;
-      g3.gain.value = isHigh ? 0.04 : 0.08;
-      filter.frequency.setValueAtTime(Math.min(7200, freq * 6.5), now);
-      filter.frequency.exponentialRampToValueAtTime(Math.max(400, freq * 2.1), now + baseDecay * 0.7);
-      filter.Q.value = 0.9;
+      g1.gain.value = 0.68;
+      g2.gain.value = isHigh ? 0.12 : 0.2;
+      filter.frequency.setValueAtTime(Math.min(6800, freq * 6.0), now);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(400, freq * 2.0), now + baseDecay * 0.7);
+      filter.Q.value = 0.85;
       env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(0.55 * vel, now + 0.008);
+      env.gain.linearRampToValueAtTime(0.56 * vel, now + 0.008);
       env.gain.exponentialRampToValueAtTime(0.24 * vel, now + 0.18);
-      env.gain.exponentialRampToValueAtTime(0.0008, now + baseDecay + 0.6);
+      env.gain.exponentialRampToValueAtTime(0.0008, now + baseDecay + 0.5);
     } else if (tone === 'felt') {
       // Soft intimate felt upright
       osc1.type = 'triangle';
       osc2.type = 'sine';
-      osc3.type = 'triangle';
       osc1.frequency.setValueAtTime(freq, now);
       osc2.frequency.setValueAtTime(freq * 1.0018, now);
-      osc3.frequency.setValueAtTime(freq * 2, now);
-      g1.gain.value = 0.56;
-      g2.gain.value = 0.34;
-      g3.gain.value = 0.08;
-      filter.frequency.setValueAtTime(Math.min(3000, freq * 3.8), now);
-      filter.frequency.exponentialRampToValueAtTime(Math.max(280, freq * 1.5), now + baseDecay * 0.8);
+      g1.gain.value = 0.58;
+      g2.gain.value = 0.36;
+      filter.frequency.setValueAtTime(Math.min(2800, freq * 3.6), now);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(280, freq * 1.45), now + baseDecay * 0.8);
       filter.Q.value = 0.5;
       env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(0.5 * vel, now + 0.014);
-      env.gain.exponentialRampToValueAtTime(0.22 * vel, now + 0.25);
-      env.gain.exponentialRampToValueAtTime(0.0008, now + baseDecay + 0.5);
+      env.gain.linearRampToValueAtTime(0.52 * vel, now + 0.014);
+      env.gain.exponentialRampToValueAtTime(0.22 * vel, now + 0.24);
+      env.gain.exponentialRampToValueAtTime(0.0008, now + baseDecay + 0.45);
     } else {
       // Acoustic Grand — bright attack, warm decaying harmonic body
       osc1.type = 'triangle';
       osc2.type = 'sawtooth';
-      osc3.type = 'sine';
       osc1.frequency.setValueAtTime(freq, now);
       osc2.frequency.setValueAtTime(freq * 1.0022, now);
-      osc3.frequency.setValueAtTime(freq * 2.001, now);
-      g1.gain.value = 0.52;
-      g2.gain.value = 0.22;
-      g3.gain.value = 0.14;
-      filter.frequency.setValueAtTime(Math.min(8200, freq * 8.5), now);
-      filter.frequency.exponentialRampToValueAtTime(Math.max(360, freq * 1.8), now + Math.min(1.8, baseDecay * 0.65));
-      filter.Q.value = 0.8;
+      g1.gain.value = 0.58;
+      g2.gain.value = 0.26;
+      filter.frequency.setValueAtTime(Math.min(7800, freq * 8.0), now);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(360, freq * 1.8), now + Math.min(1.6, baseDecay * 0.65));
+      filter.Q.value = 0.75;
       env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(0.62 * vel, now + 0.005);
+      env.gain.linearRampToValueAtTime(0.64 * vel, now + 0.005);
       env.gain.exponentialRampToValueAtTime(0.28 * vel, now + 0.14);
-      env.gain.exponentialRampToValueAtTime(0.0008, now + baseDecay + 0.8);
+      env.gain.exponentialRampToValueAtTime(0.0008, now + baseDecay + 0.65);
     }
 
-    // Subtle hammer thump transient
-    var noiseSrc: AudioBufferSourceNode | null = null;
-    if (this.noiseBuffer) {
-      noiseSrc = ctx.createBufferSource();
+    // Subtle hammer thump transient on Grand Piano only
+    if (tone === 'grand' && this.noiseBuffer) {
+      var noiseSrc = ctx.createBufferSource();
       noiseSrc.buffer = this.noiseBuffer;
       var nFilter = ctx.createBiquadFilter();
       nFilter.type = 'bandpass';
-      nFilter.frequency.value = Math.min(3600, Math.max(500, freq * 2.4));
-      nFilter.Q.value = 1.6;
+      nFilter.frequency.value = Math.min(3400, Math.max(500, freq * 2.4));
+      nFilter.Q.value = 1.4;
       var nGain = ctx.createGain();
-      var thumpVol = tone === 'felt' ? 0.06 : tone === 'electric' ? 0.045 : 0.11;
-      nGain.gain.setValueAtTime(thumpVol * vel, now);
-      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+      nGain.gain.setValueAtTime(0.1 * vel, now);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
       noiseSrc.connect(nFilter);
       nFilter.connect(nGain);
       nGain.connect(env);
       noiseSrc.start(now);
-      noiseSrc.stop(now + 0.04);
+      noiseSrc.stop(now + 0.035);
     }
 
     osc1.connect(g1);
     osc2.connect(g2);
-    osc3.connect(g3);
     g1.connect(filter);
     g2.connect(filter);
-    g3.connect(filter);
     filter.connect(env);
     this.routeToOutput(env);
 
-    var stopAt = now + baseDecay + (holdMode ? 1.8 : 0.9);
+    var tailDur = baseDecay + (holdMode ? 1.4 : 0.7);
+    var stopAt = now + tailDur;
     osc1.start(now);
     osc2.start(now);
-    osc3.start(now);
     osc1.stop(stopAt);
     osc2.stop(stopAt);
-    osc3.stop(stopAt);
+    this.scheduleDisconnect(env, tailDur);
 
     var stopped = false;
+    var sustainRef = this.sustainMult;
     var stopFn = function (immediate?: boolean) {
       if (stopped) return;
       stopped = true;
       var t = ctx.currentTime;
-      var release = immediate ? 0.05 : 0.24 * Math.max(0.6, Math.min(1.6, sustainRef));
+      var release = immediate ? 0.045 : 0.22 * Math.max(0.6, Math.min(1.5, sustainRef));
       try {
         env.gain.cancelScheduledValues(t);
         env.gain.setValueAtTime(Math.max(0.0001, env.gain.value || 0.05), t);
         env.gain.exponentialRampToValueAtTime(0.0001, t + release);
         osc1.stop(t + release + 0.02);
         osc2.stop(t + release + 0.02);
-        osc3.stop(t + release + 0.02);
       } catch (err) {
         // Node may have already stopped
       }
+      window.setTimeout(function () {
+        try {
+          env.disconnect();
+        } catch (err) {
+          // Ignore
+        }
+      }, Math.round((release + 0.08) * 1000));
     };
-    var sustainRef = this.sustainMult;
 
     this.activePianoVoices[midi] = {
       stop: stopFn,
@@ -423,8 +446,8 @@ class OfflineAudioEngine {
       if (idx >= period) idx = 0;
     }
 
-    // Cache LRU limit (keep memory small on iOS 12 devices)
-    if (this.ksCacheOrder.length >= 64) {
+    // Cache LRU limit (keep RAM small on older 1GB iPads)
+    if (this.ksCacheOrder.length >= 28) {
       var evict = this.ksCacheOrder.shift();
       if (evict) delete this.ksCache[evict];
     }
@@ -443,7 +466,7 @@ class OfflineAudioEngine {
     var vel = typeof velocity === 'number' ? Math.max(0.25, Math.min(1, velocity)) : 0.88;
     var now = ctx.currentTime;
     var freq = midiToFrequency(midi);
-    var dur = Math.min(3.8, (tone === 'drive' ? 2.8 : 2.3) * this.sustainMult);
+    var dur = Math.min(2.8, (tone === 'drive' ? 2.2 : 1.85) * this.sustainMult);
 
     var damping = tone === 'acoustic' ? 0.9948 : tone === 'clean' ? 0.9962 : 0.9972;
     var brightness = tone === 'acoustic' ? 0.72 : tone === 'clean' ? 0.55 : 0.82;
@@ -458,38 +481,37 @@ class OfflineAudioEngine {
     gain.gain.linearRampToValueAtTime((tone === 'drive' ? 0.52 : 0.78) * vel, now + 0.003);
     gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
 
-    var bodyFilter = ctx.createBiquadFilter();
-    bodyFilter.type = 'peaking';
-    bodyFilter.frequency.value = tone === 'acoustic' ? 210 : 320;
-    bodyFilter.Q.value = 1.1;
-    bodyFilter.gain.value = tone === 'acoustic' ? 4.5 : 2.0;
-
     var toneFilter = ctx.createBiquadFilter();
     toneFilter.type = 'lowpass';
     toneFilter.frequency.value = tone === 'acoustic' ? 4800 : tone === 'clean' ? 3400 : 2800;
 
-    src.connect(bodyFilter);
+    src.connect(toneFilter);
     if (tone === 'drive' && this.driveCurve) {
       var shaper = ctx.createWaveShaper();
       shaper.curve = this.driveCurve as Float32Array<ArrayBuffer>;
-      shaper.oversample = '2x';
-      bodyFilter.connect(shaper);
-      shaper.connect(toneFilter);
+      shaper.oversample = 'none';
+      toneFilter.connect(shaper);
+      shaper.connect(gain);
     } else {
-      bodyFilter.connect(toneFilter);
+      toneFilter.connect(gain);
     }
-    toneFilter.connect(gain);
     this.routeToOutput(gain);
 
     src.start(now);
-    src.stop(now + dur + 0.05);
+    src.stop(now + dur + 0.04);
+    this.scheduleDisconnect(gain, dur + 0.05);
 
     this.trackPluckedVoice({
       midi: midi,
       createdAt: Date.now(),
       stop: function () {
         try {
-          src.stop(ctx.currentTime + 0.04);
+          src.stop(ctx.currentTime + 0.03);
+        } catch (err) {
+          // Ignore
+        }
+        try {
+          gain.disconnect();
         } catch (err) {
           // Ignore
         }
@@ -506,7 +528,7 @@ class OfflineAudioEngine {
     var vel = typeof velocity === 'number' ? Math.max(0.3, Math.min(1, velocity)) : 0.92;
     var now = ctx.currentTime;
     var freq = midiToFrequency(midi);
-    var dur = Math.min(3.4, 2.2 * this.sustainMult);
+    var dur = Math.min(2.6, 1.85 * this.sustainMult);
 
     var damping = tone === 'flat' ? 0.992 : tone === 'finger' ? 0.9945 : 0.996;
     var brightness = tone === 'pick' ? 0.65 : tone === 'finger' ? 0.28 : 0.16;
@@ -546,16 +568,24 @@ class OfflineAudioEngine {
 
     src.start(now);
     sub.start(now);
-    src.stop(now + dur + 0.05);
-    sub.stop(now + dur + 0.05);
+    src.stop(now + dur + 0.04);
+    sub.stop(now + dur + 0.04);
+    this.scheduleDisconnect(mainGain, dur + 0.05);
+    this.scheduleDisconnect(subGain, dur + 0.05);
 
     this.trackPluckedVoice({
       midi: midi,
       createdAt: Date.now(),
       stop: function () {
         try {
-          src.stop(ctx.currentTime + 0.04);
-          sub.stop(ctx.currentTime + 0.04);
+          src.stop(ctx.currentTime + 0.03);
+          sub.stop(ctx.currentTime + 0.03);
+        } catch (err) {
+          // Ignore
+        }
+        try {
+          mainGain.disconnect();
+          subGain.disconnect();
         } catch (err) {
           // Ignore
         }
@@ -565,7 +595,7 @@ class OfflineAudioEngine {
 
   private trackPluckedVoice(voice: ActiveVoice): void {
     this.activePluckedVoices.push(voice);
-    if (this.activePluckedVoices.length > 14) {
+    if (this.activePluckedVoices.length > 10) {
       var oldest = this.activePluckedVoices.shift();
       if (oldest) oldest.stop(true);
     }
@@ -596,11 +626,11 @@ class OfflineAudioEngine {
       g.connect(this.dryGain);
       osc.start(now);
       osc.stop(now + dec + 0.02);
+      this.scheduleDisconnect(g, dec + 0.02);
       return;
     }
 
     if (pad === 'snare') {
-      // Body tone
       var sOsc = ctx.createOscillator();
       var sBodyG = ctx.createGain();
       sOsc.type = 'triangle';
@@ -612,8 +642,8 @@ class OfflineAudioEngine {
       this.routeToOutput(sBodyG);
       sOsc.start(now);
       sOsc.stop(now + 0.13);
+      this.scheduleDisconnect(sBodyG, 0.14);
 
-      // Noise snap
       if (this.noiseBuffer) {
         var nSrc = ctx.createBufferSource();
         nSrc.buffer = this.noiseBuffer;
@@ -630,6 +660,7 @@ class OfflineAudioEngine {
         this.routeToOutput(nG);
         nSrc.start(now);
         nSrc.stop(now + sDec + 0.02);
+        this.scheduleDisconnect(nG, sDec + 0.03);
       }
       return;
     }
@@ -642,7 +673,7 @@ class OfflineAudioEngine {
       hp.type = 'highpass';
       hp.frequency.value = kit === 'electronic' ? 8400 : 7200;
       var hG = ctx.createGain();
-      var hDec = pad === 'openhat' ? (kit === 'tight' ? 0.26 : 0.38) : kit === 'tight' ? 0.045 : 0.065;
+      var hDec = pad === 'openhat' ? (kit === 'tight' ? 0.26 : 0.36) : kit === 'tight' ? 0.045 : 0.065;
       hG.gain.setValueAtTime((pad === 'openhat' ? 0.36 : 0.32) * vel, now);
       hG.gain.exponentialRampToValueAtTime(0.001, now + hDec);
       hSrc.connect(hp);
@@ -650,6 +681,7 @@ class OfflineAudioEngine {
       this.routeToOutput(hG);
       hSrc.start(now);
       hSrc.stop(now + hDec + 0.02);
+      this.scheduleDisconnect(hG, hDec + 0.03);
       return;
     }
 
@@ -668,12 +700,13 @@ class OfflineAudioEngine {
       this.routeToOutput(tG);
       tOsc.start(now);
       tOsc.stop(now + tDec + 0.02);
+      this.scheduleDisconnect(tG, tDec + 0.03);
       return;
     }
 
     if (pad === 'clap') {
       if (!this.noiseBuffer) return;
-      var offsets = [0, 0.011, 0.022];
+      var offsets = [0, 0.016];
       for (var ci = 0; ci < offsets.length; ci++) {
         var cSrc = ctx.createBufferSource();
         cSrc.buffer = this.noiseBuffer;
@@ -684,20 +717,20 @@ class OfflineAudioEngine {
         var cG = ctx.createGain();
         var t0 = now + offsets[ci];
         var isLast = ci === offsets.length - 1;
-        cG.gain.setValueAtTime((isLast ? 0.48 : 0.28) * vel, t0);
+        cG.gain.setValueAtTime((isLast ? 0.5 : 0.32) * vel, t0);
         cG.gain.exponentialRampToValueAtTime(0.001, t0 + (isLast ? 0.18 : 0.025));
         cSrc.connect(cFilter);
         cFilter.connect(cG);
         this.routeToOutput(cG);
         cSrc.start(t0);
         cSrc.stop(t0 + (isLast ? 0.2 : 0.035));
+        this.scheduleDisconnect(cG, offsets[ci] + (isLast ? 0.21 : 0.04));
       }
       return;
     }
 
     if (pad === 'crash') {
       if (!this.noiseBuffer) return;
-      // Repeat short noise buffer through highpass + resonant mid peak for cymbal wash
       var crSrc = ctx.createBufferSource();
       crSrc.buffer = this.noiseBuffer;
       crSrc.loop = true;
@@ -705,7 +738,7 @@ class OfflineAudioEngine {
       crHp.type = 'highpass';
       crHp.frequency.value = 4600;
       var crG = ctx.createGain();
-      var crDec = kit === 'tight' ? 0.65 : 1.05;
+      var crDec = kit === 'tight' ? 0.6 : 0.92;
       crG.gain.setValueAtTime(0.3 * vel, now);
       crG.gain.exponentialRampToValueAtTime(0.0008, now + crDec);
       crSrc.connect(crHp);
@@ -713,6 +746,7 @@ class OfflineAudioEngine {
       this.routeToOutput(crG);
       crSrc.start(now);
       crSrc.stop(now + crDec + 0.05);
+      this.scheduleDisconnect(crG, crDec + 0.06);
     }
   }
 
