@@ -1,29 +1,29 @@
 {
-  "id": "/",
+  "id": "./",
   "name": "Fret & Key",
   "short_name": "Fret & Key",
   "description": "Offline multi-instrument studio for iOS 12.5.8 and web with piano, guitar, bass guitar, 8-pad drum kit, 16-step looper, scale guide, chord builder, tuner, and local recording.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "theme_color": "#14171b",
   "background_color": "#14171b",
   "icons": [
     {
-      "src": "/pwa-192x192.png",
+      "src": "./pwa-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/pwa-512x512.png",
+      "src": "./pwa-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/pwa-maskable-512x512.png",
+      "src": "./pwa-maskable-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
