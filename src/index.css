@@ -53,13 +53,16 @@ input:focus-visible {
 
 /* ---- APP SHELL ---- */
 .fk-app {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: -webkit-flex;
   display: flex;
   -webkit-flex-direction: column;
   flex-direction: column;
   width: 100%;
-  height: var(--app-height);
-  min-height: var(--app-height);
   background-color: #111316;
   background-image: -webkit-linear-gradient(top, #16191e 0%, #111316 100%);
   background-image: linear-gradient(to bottom, #16191e 0%, #111316 100%);
@@ -639,16 +642,17 @@ input:focus-visible {
 }
 
 .fk-piano-whites {
-  display: -webkit-flex;
-  display: flex;
-  position: relative;
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
 }
 
 .fk-white-key {
-  position: relative;
-  height: 100%;
+  position: absolute;
+  top: 0;
+  bottom: 0;
   background-color: #eceef2;
   background-image: -webkit-linear-gradient(top, #f6f7f9 0%, #e4e7ec 86%, #d4d8df 100%);
   background-image: linear-gradient(to bottom, #f6f7f9 0%, #e4e7ec 86%, #d4d8df 100%);
@@ -656,15 +660,6 @@ input:focus-visible {
   border-right: 1px solid #b8bec7;
   border-bottom: 4px solid #bcc2cb;
   border-radius: 0 0 7px 7px;
-  display: -webkit-flex;
-  display: flex;
-  -webkit-flex-direction: column;
-  flex-direction: column;
-  -webkit-justify-content: flex-end;
-  justify-content: flex-end;
-  -webkit-align-items: center;
-  align-items: center;
-  padding-bottom: 12px;
   overflow: hidden;
   -webkit-transition: -webkit-transform 55ms ease, background 55ms ease;
   transition: transform 55ms ease, background 55ms ease;
@@ -702,6 +697,11 @@ input:focus-visible {
 }
 
 .fk-white-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 11px;
+  text-align: center;
   font-family: 'Menlo', 'SFMono-Regular', ui-monospace, monospace;
   font-size: 11px;
   font-weight: 600;
@@ -730,7 +730,7 @@ input:focus-visible {
 .fk-black-key {
   position: absolute;
   top: 0;
-  height: 100%;
+  bottom: 0;
   pointer-events: auto;
   background-color: #1d2026;
   background-image: -webkit-linear-gradient(top, #2e333d 0%, #171a1f 75%, #0e1013 100%);
@@ -740,15 +740,6 @@ input:focus-visible {
   border-bottom: 5px solid #090a0c;
   border-radius: 0 0 6px 6px;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
-  display: -webkit-flex;
-  display: flex;
-  -webkit-flex-direction: column;
-  flex-direction: column;
-  -webkit-justify-content: flex-end;
-  justify-content: flex-end;
-  -webkit-align-items: center;
-  align-items: center;
-  padding-bottom: 8px;
   overflow: hidden;
   -webkit-transition: -webkit-transform 55ms ease, background 55ms ease;
   transition: transform 55ms ease, background 55ms ease;
@@ -777,6 +768,11 @@ input:focus-visible {
 }
 
 .fk-black-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  text-align: center;
   font-family: 'Menlo', 'SFMono-Regular', ui-monospace, monospace;
   font-size: 9px;
   font-weight: 600;
@@ -856,11 +852,14 @@ input:focus-visible {
 }
 
 .fk-neck-frame {
+  position: relative;
   display: -webkit-flex;
   display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
   -webkit-flex: 1 1 auto;
   flex: 1 1 auto;
-  min-height: 200px;
+  min-height: 240px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 14px;
   overflow: hidden;
@@ -872,24 +871,25 @@ input:focus-visible {
 }
 
 .fk-neck-scroll {
+  position: relative;
   -webkit-flex: 1 1 auto;
   flex: 1 1 auto;
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
-  display: -webkit-flex;
-  display: flex;
 }
 
 .fk-neck-board {
-  position: relative;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
   display: -webkit-flex;
   display: flex;
   -webkit-flex-direction: column;
   flex-direction: column;
   width: 100%;
   min-width: 720px;
-  height: 100%;
   touch-action: none;
   background-color: #2a1d16;
   background-image: -webkit-linear-gradient(top, #34241b 0%, #261912 52%, #2f2018 100%);
@@ -974,6 +974,7 @@ input:focus-visible {
   display: flex;
   -webkit-flex: 1 1 0;
   flex: 1 1 0;
+  min-height: 34px;
   width: 100%;
   -webkit-align-items: stretch;
   align-items: stretch;
@@ -1202,10 +1203,13 @@ input:focus-visible {
 
 /* Right-hand Strum Strip */
 .fk-strum-pad {
+  position: relative;
   width: 68px;
   min-width: 68px;
   -webkit-flex-shrink: 0;
   flex-shrink: 0;
+  -webkit-align-self: stretch;
+  align-self: stretch;
   display: -webkit-flex;
   display: flex;
   -webkit-flex-direction: column;
@@ -1667,6 +1671,64 @@ input:focus-visible {
   white-space: nowrap;
 }
 
+/* ---- RESPONSIVE: IPAD LANDSCAPE & SMALL LAPTOPS ---- */
+@media (max-width: 1120px) {
+  .fk-header {
+    padding: 0 12px;
+  }
+
+  .fk-inst-switch {
+    margin: 0 8px;
+  }
+
+  .fk-inst-btn {
+    padding: 6px 11px;
+    font-size: 12px;
+  }
+
+  .fk-header-action-btn {
+    padding: 0 9px;
+    margin-left: 5px;
+    font-size: 11px;
+  }
+
+  .fk-btn-label {
+    margin-left: 4px;
+  }
+
+  .fk-main {
+    padding: 10px 12px 8px 12px;
+  }
+
+  .fk-console {
+    padding: 7px 10px;
+  }
+
+  .fk-volume-slider {
+    width: 72px;
+  }
+
+  .fk-rec-btn {
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 900px) {
+  .fk-header-action-btn {
+    padding: 0;
+    width: 36px;
+    min-width: 36px;
+  }
+
+  .fk-btn-label {
+    display: none;
+  }
+
+  .fk-console-right {
+    margin-top: 6px;
+  }
+}
+
 /* ---- RESPONSIVE: MOBILE PORTRAIT ---- */
 @media (max-width: 720px) {
   .fk-header {
@@ -1801,23 +1863,28 @@ input:focus-visible {
 
 /* Scale Guide Dots & Picker */
 .fk-scale-dot {
+  position: absolute;
+  left: 50%;
+  bottom: 30px;
   width: 8px;
   height: 8px;
+  margin-left: -4px;
   border-radius: 4px;
   background-color: #6b7280;
-  margin-bottom: 6px;
   pointer-events: none;
 }
 
 .fk-scale-dot.is-root {
   width: 10px;
   height: 10px;
+  margin-left: -5px;
   border-radius: 5px;
   background-color: #f0a533;
   box-shadow: 0 0 0 2px rgba(240, 165, 51, 0.25);
 }
 
 .fk-scale-dot.is-on-black {
+  bottom: 24px;
   background-color: #a3abb8;
 }
 
@@ -1878,22 +1945,42 @@ input:focus-visible {
 }
 
 .fk-drum-pads {
-  display: -webkit-flex;
-  display: flex;
-  -webkit-flex-wrap: wrap;
-  flex-wrap: wrap;
+  position: relative;
   -webkit-flex: 1 1 auto;
   flex: 1 1 auto;
-  min-height: 150px;
-  margin: -4px;
+  min-height: 190px;
   touch-action: none;
 }
 
+.fk-drum-row {
+  position: absolute;
+  left: -4px;
+  right: -4px;
+}
+
+.fk-drum-row-top {
+  top: -4px;
+  bottom: 50%;
+}
+
+.fk-drum-row-bottom {
+  top: 50%;
+  bottom: -4px;
+}
+
+.fk-drum-slot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 25%;
+}
+
 .fk-drum-pad {
-  position: relative;
-  width: calc(25% - 8px);
-  height: calc(50% - 8px);
-  margin: 4px;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  bottom: 4px;
+  left: 4px;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background-color: #1c2026;
@@ -2419,9 +2506,10 @@ input:focus-visible {
   }
 
   .fk-drum-pad {
-    width: calc(25% - 6px);
-    height: calc(50% - 6px);
-    margin: 3px;
+    top: 3px;
+    right: 3px;
+    bottom: 3px;
+    left: 3px;
   }
 
   .fk-pad-icon-wrap svg {

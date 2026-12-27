@@ -63,7 +63,7 @@ export default defineConfig(() => {
             `/*__PRECACHE_ASSETS__*/${JSON.stringify(collected, null, 2)}/*__END_PRECACHE_ASSETS__*/`
           );
           const stamped = updated.replace(
-            "var CACHE_NAME = 'fret-and-key-v1';",
+            /var CACHE_NAME = '[^']+';/,
             `var CACHE_NAME = 'fret-and-key-${Date.now()}';`
           );
           fs.writeFileSync(swPath, stamped, 'utf8');

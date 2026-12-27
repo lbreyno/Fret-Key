@@ -302,7 +302,10 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = function (props) {
                   (isActive ? ' is-active' : '') +
                   (isC ? ' is-c-key' : '')
                 }
-                style={{ width: String(whiteWidthPct) + '%' }}
+                style={{
+                  left: String(key.whiteIndex * whiteWidthPct) + '%',
+                  width: String(whiteWidthPct) + '%',
+                }}
                 onMouseDown={function (e) {
                   handleMouseDown(key.midi, e);
                 }}

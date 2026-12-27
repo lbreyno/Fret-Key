@@ -294,34 +294,66 @@ export const DrumKitView: React.FC<DrumKitViewProps> = function (props) {
 
   return (
     <div className="fk-drum-module">
-      {/* 8-Pad Touch Grid */}
+      {/* 8-Pad Touch Grid (Explicit 2×4 rows for iOS 12.5.8 Safari) */}
       <div className="fk-drum-pads" ref={padGridRef} role="group" aria-label="Touch drum pads">
-        {DRUM_PADS.map(function (pad) {
-          var isHit = Boolean(activePads[pad.id]);
-          var tick = hitTicks[pad.id] || 0;
-          return (
-            <button
-              key={pad.id}
-              type="button"
-              data-pad={pad.id}
-              className={
-                'fk-drum-pad' +
-                (pad.accent ? ' is-accent-pad' : '') +
-                (isHit ? ' is-hit' : '')
-              }
-              onMouseDown={function (e) {
-                e.preventDefault();
-                triggerVisual(pad.id);
-                onHitPad(pad.id, 0.92);
-              }}
-            >
-              {isHit ? <span key={tick} className="fk-pad-flash" aria-hidden="true" /> : null}
-              <span className="fk-pad-icon-wrap">{renderDrumIcon(pad.id, 46)}</span>
-              <span className="fk-pad-label">{pad.label}</span>
-              <span className="fk-pad-key">{pad.keyHint}</span>
-            </button>
-          );
-        })}
+        <div className="fk-drum-row fk-drum-row-top">
+          {DRUM_PADS.slice(0, 4).map(function (pad, idx) {
+            var isHit = Boolean(activePads[pad.id]);
+            var tick = hitTicks[pad.id] || 0;
+            return (
+              <div key={pad.id} className="fk-drum-slot" style={{ left: String(idx * 25) + '%' }}>
+                <button
+                  type="button"
+                  data-pad={pad.id}
+                  className={
+                    'fk-drum-pad' +
+                    (pad.accent ? ' is-accent-pad' : '') +
+                    (isHit ? ' is-hit' : '')
+                  }
+                  onMouseDown={function (e) {
+                    e.preventDefault();
+                    triggerVisual(pad.id);
+                    onHitPad(pad.id, 0.92);
+                  }}
+                >
+                  {isHit ? <span key={tick} className="fk-pad-flash" aria-hidden="true" /> : null}
+                  <span className="fk-pad-icon-wrap">{renderDrumIcon(pad.id, 46)}</span>
+                  <span className="fk-pad-label">{pad.label}</span>
+                  <span className="fk-pad-key">{pad.keyHint}</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="fk-drum-row fk-drum-row-bottom">
+          {DRUM_PADS.slice(4, 8).map(function (pad, idx) {
+            var isHit = Boolean(activePads[pad.id]);
+            var tick = hitTicks[pad.id] || 0;
+            return (
+              <div key={pad.id} className="fk-drum-slot" style={{ left: String(idx * 25) + '%' }}>
+                <button
+                  type="button"
+                  data-pad={pad.id}
+                  className={
+                    'fk-drum-pad' +
+                    (pad.accent ? ' is-accent-pad' : '') +
+                    (isHit ? ' is-hit' : '')
+                  }
+                  onMouseDown={function (e) {
+                    e.preventDefault();
+                    triggerVisual(pad.id);
+                    onHitPad(pad.id, 0.92);
+                  }}
+                >
+                  {isHit ? <span key={tick} className="fk-pad-flash" aria-hidden="true" /> : null}
+                  <span className="fk-pad-icon-wrap">{renderDrumIcon(pad.id, 46)}</span>
+                  <span className="fk-pad-label">{pad.label}</span>
+                  <span className="fk-pad-key">{pad.keyHint}</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* 16-Step Rhythm Looper */}
