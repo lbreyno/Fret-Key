@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Fret & Key",
   "short_name": "Fret & Key",
-  "description": "Offline touch-responsive piano, guitar, and bass guitar studio with custom audio synthesis.",
+  "description": "Offline multi-instrument studio for iOS 12.5.8 and web with piano, guitar, bass guitar, 8-pad drum kit, 16-step looper, scale guide, chord builder, tuner, and local recording.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
