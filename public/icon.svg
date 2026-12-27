@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect width="128" height="128" rx="26" fill="#14171b"/>
+  <!-- Three tapered guitar/bass strings -->
+  <rect x="26" y="34" width="76" height="5" rx="1" fill="#f0a533"/>
+  <rect x="26" y="45" width="76" height="3.6" rx="1" fill="#c8cdd4"/>
+  <rect x="26" y="55" width="76" height="2.6" rx="1" fill="#f0a533"/>
+  <!-- Piano keybed (5 rounded keys with central amber key) -->
+  <rect x="26" y="64" width="13.5" height="36" rx="3" fill="#f2efe8"/>
+  <rect x="41.6" y="64" width="13.5" height="36" rx="3" fill="#f2efe8"/>
+  <rect x="57.2" y="64" width="13.5" height="36" rx="3" fill="#f0a533"/>
+  <rect x="72.8" y="64" width="13.5" height="36" rx="3" fill="#f2efe8"/>
+  <rect x="88.4" y="64" width="13.5" height="36" rx="3" fill="#f2efe8"/>
+  <!-- Negative-space black keys matching the generated emblem -->
+  <rect x="35.8" y="64" width="9.2" height="20.5" rx="2" fill="#14171b"/>
+  <rect x="51.4" y="64" width="9.2" height="20.5" rx="2" fill="#14171b"/>
+  <rect x="67.0" y="64" width="9.2" height="20.5" rx="2" fill="#14171b"/>
+  <rect x="82.6" y="64" width="9.2" height="20.5" rx="2" fill="#14171b"/>
+</svg>

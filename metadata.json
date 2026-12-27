@@ -1,0 +1,6 @@
+{
+  "name": "Fret & Key",
+  "description": "Offline multi-instrument studio for iOS and web with touch-responsive piano, guitar, and bass guitar, custom Web Audio synthesis, live visual feedback, and local recording.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
